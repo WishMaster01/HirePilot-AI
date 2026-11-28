@@ -1,4 +1,9 @@
-export const successResponse = (res, message = "Operation successful", data = {}, statusCode = 200) => {
+export const successResponse = (
+  res,
+  message = "Operation successful",
+  data = {},
+  statusCode = 200,
+) => {
   return res.status(statusCode).json({
     success: true,
     message,
@@ -6,10 +11,28 @@ export const successResponse = (res, message = "Operation successful", data = {}
   });
 };
 
-export const errorResponse = (res, message = "Something went wrong", error = "Safe error message", statusCode = 500) => {
+export const errorResponse = (
+  res,
+  message = "Something went wrong",
+  error = "Safe error message",
+  statusCode = 500,
+) => {
   return res.status(statusCode).json({
     success: false,
-    message,
-    error,
+    error: {
+      code:
+        res.locals?.errorCode ||
+        (statusCode === 400
+          ? "VALIDATION_ERROR"
+          : statusCode === 401
+            ? "UNAUTHENTICATED"
+            : statusCode === 403
+              ? "FORBIDDEN"
+              : statusCode === 404
+                ? "NOT_FOUND"
+                : "REQUEST_FAILED"),
+      message: error || message,
+    },
+    requestId: res.getHeader("X-Request-Id") || undefined,
   });
 };

@@ -3,25 +3,23 @@ import prisma from "../../config/prisma.js";
 import asyncHandler from "../../shared/asyncHandler.js";
 import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
-import { analyzeCareerProfileAI } from "../../services/ai/careerProfileAI.service.js";
-import { analyzeResumeAI, optimizeKeywordsAI, rewriteResumeAI } from "../../services/ai/resumeAI.service.js";
-import { analyzeJobMatchAI } from "../../services/ai/jobMatchAI.service.js";
-import { generateInterviewFeedbackAI, generateInterviewQuestionsAI } from "../../services/ai/interviewAI.service.js";
-import { analyzeVideoAI } from "../../services/ai/videoAnalysisAI.service.js";
-import { generateRoadmapAI } from "../../services/ai/roadmapAI.service.js";
-import { assessDsaAI, reviewCodeAI } from "../../services/ai/dsaAI.service.js";
+
 import { analyzeProjectAI } from "../../services/ai/projectAnalyzerAI.service.js";
-import { analyzeLinkedInAI } from "../../services/ai/linkedInAI.service.js";
-import { generatePlacementReportAI } from "../../services/ai/placementAI.service.js";
-import { answerMentorAI } from "../../services/ai/mentorAI.service.js";
-import { calculateArchitectureScore, detectMissingProjectFiles, detectProjectLayers, traverseProjectTree } from "../../shared/algorithms/projectTree.algorithm.js";
+
+import {
+  calculateArchitectureScore,
+  detectMissingProjectFiles,
+  detectProjectLayers,
+  traverseProjectTree,
+} from "../../shared/algorithms/projectTree.algorithm.js";
 import { detectHardcodedSecrets } from "../../shared/algorithms/securityRisk.algorithm.js";
 import { calculateProjectResumeValue } from "../../shared/algorithms/weightedScoring.algorithm.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
 const userWhere = (req) => ({ userId: req.prismaUserId });
-const normalizePlacementStatus = (status = "APPLIED") => String(status).toUpperCase().replaceAll(" ", "_");
+const normalizePlacementStatus = (status = "APPLIED") =>
+  String(status).toUpperCase().replaceAll(" ", "_");
 
 const assertOwned = async (model, id, userId, include) => {
   const record = await prisma[model].findFirst({
@@ -37,25 +35,158 @@ const assertOwned = async (model, id, userId, include) => {
 };
 
 export const analyzeProject = asyncHandler(async (req, res) => {
-  const ai = await analyzeProjectAI(req.body);
-  const filePaths = req.body.filePaths || traverseProjectTree(req.body.fileTree || []);
+  const body = z
+    .object({
+      githubUrl: z.string().url().max(500),
+      filePaths: z.array(z.string().max(500)).max(2000).optional(),
+      fileTree: z.array(z.unknown()).max(2000).optional(),
+      fileContents: z
+        .array(
+          z
+            .object({
+              path: z.string().max(500),
+              content: z.string().max(100000),
+            })
+            .passthrough(),
+        )
+        .max(200)
+        .optional(),
+    })
+    .strict()
+    .parse(req.body);
+  const ai = await analyzeProjectAI(body);
+  const filePaths = body.filePaths || traverseProjectTree(body.fileTree || []);
   const architectureScore = calculateArchitectureScore({ filePaths });
-  const securityFindings = detectHardcodedSecrets(req.body.fileContents || []);
+  const securityFindings = detectHardcodedSecrets(body.fileContents || []);
   const algorithmAnalysis = {
     filePaths,
     layers: detectProjectLayers(filePaths),
     missingFiles: detectMissingProjectFiles(filePaths),
     architectureScore,
     securityFindings,
-    resumeValueScore: calculateProjectResumeValue({ architectureScore, completenessScore: 100 - detectMissingProjectFiles(filePaths).length * 20, securityRiskScore: securityFindings.length * 25 }),
+    resumeValueScore: calculateProjectResumeValue({
+      architectureScore,
+      completenessScore: 100 - detectMissingProjectFiles(filePaths).length * 20,
+      securityRiskScore: securityFindings.length * 25,
+    }),
   };
-  await consumeCredits({ userId: req.prismaUserId, featureName: "PROJECT_ANALYSIS", credits: CREDIT_COSTS.PROJECT_ANALYSIS, tokensUsed: ai.tokensUsed });
-  const analysis = await prisma.projectAnalysis.create({ data: { userId: req.prismaUserId, githubUrl: req.body.githubUrl, ...ai.data, projectScore: ai.data.projectScore || algorithmAnalysis.architectureScore, resumeValueScore: ai.data.resumeValueScore || algorithmAnalysis.resumeValueScore, architectureReview: { aiAnalysis: ai.data.architectureReview, algorithmAnalysis } } });
-  return successResponse(res, "Project analyzed", { ...analysis, algorithmAnalysis }, 201);
+  await consumeCredits({
+    userId: req.prismaUserId,
+    featureName: "PROJECT_ANALYSIS",
+    credits: CREDIT_COSTS.PROJECT_ANALYSIS,
+    tokensUsed: ai.tokensUsed,
+    provider: ai.provider,
+    model: ai.model,
+    requestId: req.id,
+    latencyMs: ai.latencyMs,
+    estimatedCostUsd: ai.estimatedCostUsd,
+  });
+  const analysis = await prisma.projectAnalysis.create({
+    data: {
+      userId: req.prismaUserId,
+      githubUrl: body.githubUrl,
+      ...ai.data,
+      projectScore: ai.data.projectScore ?? algorithmAnalysis.architectureScore,
+      resumeValueScore:
+        ai.data.resumeValueScore ?? algorithmAnalysis.resumeValueScore,
+      architectureReview: {
+        aiAnalysis: ai.data.architectureReview,
+        algorithmAnalysis,
+      },
+    },
+  });
+  return successResponse(
+    res,
+    "Project analyzed",
+    { ...analysis, algorithmAnalysis },
+    201,
+  );
 });
 
-export const listProjectAnalyses = asyncHandler(async (req, res) => successResponse(res, "Project analyses fetched", await prisma.projectAnalysis.findMany({ where: userWhere(req), orderBy: { createdAt: "desc" } })));
+export const generatePortfolioSuggestions = asyncHandler(async (req, res) => {
+  const body = z
+    .object({
+      githubUrl: z.string().url().max(500),
+      role: z.string().max(160).optional(),
+    })
+    .strict()
+    .parse(req.body);
+  const ai = await analyzeProjectAI({
+    githubUrl: body.githubUrl,
+    role: body.role,
+  });
+  const raw = ai.data.suggestions;
+  const suggestions = (
+    Array.isArray(raw)
+      ? raw
+      : [
+          ...(raw?.missingFeatures || []),
+          ...(raw?.scalabilitySuggestions || []),
+          ...(raw?.improvementRoadmap || []),
+        ]
+  )
+    .map((item) =>
+      typeof item === "string" ? item : item?.title || item?.description || "",
+    )
+    .filter(Boolean)
+    .slice(0, 20);
+  if (!suggestions.length)
+    throw Object.assign(
+      new Error("AI did not return usable portfolio suggestions"),
+      { statusCode: 502 },
+    );
+  await consumeCredits({
+    userId: req.prismaUserId,
+    featureName: "PROJECT_ANALYSIS",
+    credits: CREDIT_COSTS.PROJECT_ANALYSIS,
+    tokensUsed: ai.tokensUsed,
+    provider: ai.provider,
+    model: ai.model,
+    requestId: req.id,
+    latencyMs: ai.latencyMs,
+    estimatedCostUsd: ai.estimatedCostUsd,
+  });
+  const records = await prisma.portfolioSuggestion.createMany({
+    data: suggestions.map((title, index) => ({
+      userId: req.prismaUserId,
+      title: title.slice(0, 200),
+      description: `Suggested for ${body.role || "your target role"} based on project ${body.githubUrl}.`,
+      priority: Math.max(1, 90 - index * 4),
+      metadata: { githubUrl: body.githubUrl },
+    })),
+  });
+  return successResponse(res, "Portfolio suggestions generated", {
+    count: records.count,
+    suggestions,
+  });
+});
 
-export const getProjectAnalysis = asyncHandler(async (req, res) => successResponse(res, "Project analysis fetched", await assertOwned("projectAnalysis", req.params.id, req.prismaUserId)));
+export const listProjectAnalyses = asyncHandler(async (req, res) =>
+  successResponse(
+    res,
+    "Project analyses fetched",
+    await prisma.projectAnalysis.findMany({
+      where: userWhere(req),
+      orderBy: { createdAt: "desc" },
+    }),
+  ),
+);
 
-export const deleteProjectAnalysis = asyncHandler(async (req, res) => { await assertOwned("projectAnalysis", req.params.id, req.prismaUserId); await prisma.projectAnalysis.delete({ where: { id: req.params.id } }); return successResponse(res, "Project analysis deleted"); });
+export const getProjectAnalysis = asyncHandler(async (req, res) =>
+  successResponse(
+    res,
+    "Project analysis fetched",
+    await assertOwned("projectAnalysis", req.params.id, req.prismaUserId),
+  ),
+);
+
+export const deleteProjectAnalysis = asyncHandler(async (req, res) => {
+  const result = await prisma.projectAnalysis.deleteMany({
+    where: { id: req.params.id, userId: req.prismaUserId },
+  });
+  if (!result.count)
+    throw Object.assign(new Error("Project analysis not found"), {
+      statusCode: 404,
+    });
+  return successResponse(res, "Project analysis deleted");
+});

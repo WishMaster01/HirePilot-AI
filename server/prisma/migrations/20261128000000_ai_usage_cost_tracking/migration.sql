@@ -1,0 +1,1 @@
+ALTER TABLE "AICreditUsage" ADD COLUMN "estimatedCostUsd" DOUBLE PRECISION;

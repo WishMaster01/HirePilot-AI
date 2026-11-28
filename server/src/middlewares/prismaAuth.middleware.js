@@ -5,15 +5,27 @@ import { getPermissionScore } from "../shared/algorithms/securityRisk.algorithm.
 export const attachPrismaUser = async (req, res, next) => {
   try {
     if (!req.userId) {
-      return errorResponse(res, "Authentication required", "Missing authenticated user.", 401);
+      return errorResponse(
+        res,
+        "Authentication required",
+        "Missing authenticated user.",
+        401,
+      );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: req.userId },
-    });
+    const user =
+      req.prismaUser ||
+      (await prisma.user.findUnique({
+        where: { id: req.userId },
+      }));
 
     if (!user || !user.isActive) {
-      return errorResponse(res, "Authentication required", "User not found.", 401);
+      return errorResponse(
+        res,
+        "Authentication required",
+        "User not found.",
+        401,
+      );
     }
 
     req.prismaUser = user;
@@ -24,16 +36,30 @@ export const attachPrismaUser = async (req, res, next) => {
   }
 };
 
-export const requireRole = (...roles) => (req, res, next) => {
-  if (!req.prismaUser) {
-    return errorResponse(res, "Authentication required", "Missing authenticated user.", 401);
-  }
+export const requireRole =
+  (...roles) =>
+  (req, res, next) => {
+    if (!req.prismaUser) {
+      return errorResponse(
+        res,
+        "Authentication required",
+        "Missing authenticated user.",
+        401,
+      );
+    }
 
-  const hasRequiredRole = roles.some((role) => getPermissionScore(req.prismaUser.role, role) === 100);
+    const hasRequiredRole = roles.some(
+      (role) => getPermissionScore(req.prismaUser.role, role) === 100,
+    );
 
-  if (!hasRequiredRole) {
-    return errorResponse(res, "Forbidden", "You do not have permission to access this resource.", 403);
-  }
+    if (!hasRequiredRole) {
+      return errorResponse(
+        res,
+        "Forbidden",
+        "You do not have permission to access this resource.",
+        403,
+      );
+    }
 
-  next();
-};
+    next();
+  };

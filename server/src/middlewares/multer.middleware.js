@@ -1,17 +1,4 @@
-import multer from "multer";
+import { resumeUpload } from "./upload.middleware.js";
 
-const storage = multer.diskStorage({
-    destination: function(req, file , cb){
-        cb(null , "uploads")
-    },
-    filename: function(req , file , cb){
-        const filename = Date.now() + "-" + file.originalname;
-        cb(null , filename)
-    }
-})
-
-
-export const upload = multer({
-    storage,
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
-});
+// Backwards compatible alias; all upload routes share the hardened storage and filters.
+export const upload = resumeUpload;

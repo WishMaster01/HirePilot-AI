@@ -1,28 +1,26 @@
-import fs from "fs";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import { askAi } from "../../services/openRouter.service.js";
 import { z } from "zod";
 import prisma from "../../config/prisma.js";
 import asyncHandler from "../../shared/asyncHandler.js";
 import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
-import { analyzeCareerProfileAI } from "../../services/ai/careerProfileAI.service.js";
-import { analyzeResumeAI, optimizeKeywordsAI, rewriteResumeAI } from "../../services/ai/resumeAI.service.js";
-import { analyzeJobMatchAI } from "../../services/ai/jobMatchAI.service.js";
-import { generateInterviewFeedbackAI, generateInterviewQuestionsAI } from "../../services/ai/interviewAI.service.js";
-import { analyzeVideoAI } from "../../services/ai/videoAnalysisAI.service.js";
-import { generateRoadmapAI } from "../../services/ai/roadmapAI.service.js";
-import { assessDsaAI, reviewCodeAI } from "../../services/ai/dsaAI.service.js";
-import { analyzeProjectAI } from "../../services/ai/projectAnalyzerAI.service.js";
-import { analyzeLinkedInAI } from "../../services/ai/linkedInAI.service.js";
-import { generatePlacementReportAI } from "../../services/ai/placementAI.service.js";
-import { answerMentorAI } from "../../services/ai/mentorAI.service.js";
-import { calculateInterviewScore as calculateAdaptiveInterviewScore, generateInterviewProgress } from "../../shared/algorithms/adaptiveInterview.algorithm.js";
+
+import {
+  generateInterviewFeedbackAI,
+  generateInterviewQuestionsAI,
+} from "../../services/ai/interviewAI.service.js";
+
+import {
+  calculateInterviewScore as calculateAdaptiveInterviewScore,
+  generateInterviewProgress,
+} from "../../shared/algorithms/adaptiveInterview.algorithm.js";
+
+export { analyzeResume } from "./resumeInterview.controller.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
 const userWhere = (req) => ({ userId: req.prismaUserId });
-const normalizePlacementStatus = (status = "APPLIED") => String(status).toUpperCase().replaceAll(" ", "_");
+const normalizePlacementStatus = (status = "APPLIED") =>
+  String(status).toUpperCase().replaceAll(" ", "_");
 
 const assertOwned = async (model, id, userId, include) => {
   const record = await prisma[model].findFirst({
@@ -37,248 +35,141 @@ const assertOwned = async (model, id, userId, include) => {
   return record;
 };
 
-export const analyzeResume = async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ message: "Resume required" });
-    }
-    const filepath = req.file.path
-
-    const fileBuffer = await fs.promises.readFile(filepath)
-    const uint8Array = new Uint8Array(fileBuffer)
-
-    const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
-
-    let resumeText = "";
-
-    // Extract text from all pages
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      const page = await pdf.getPage(pageNum);
-      const content = await page.getTextContent();
-
-      const pageText = content.items.map(item => item.str).join(" ");
-      resumeText += pageText + "\n";
-    }
-
-
-    resumeText = resumeText
-      .replace(/\s+/g, " ")
-      .trim();
-
-    const messages = [
-      {
-        role: "system",
-        content: `
-Extract structured data from resume.
-
-Return strictly JSON:
-
-{
-  "role": "string",
-  "experience": "string",
-  "projects": ["project1", "project2"],
-  "skills": ["skill1", "skill2"]
-}
-`
-      },
-      {
-        role: "user",
-        content: resumeText
-      }
-    ];
-
-
-    const aiResponse = await askAi(messages)
-
-    const parsed = JSON.parse(aiResponse);
-
-    fs.unlinkSync(filepath)
-
-
-    res.json({
-      role: parsed.role,
-      experience: parsed.experience,
-      projects: parsed.projects,
-      skills: parsed.skills,
-      resumeText
-    });
-
-  } catch (error) {
-    console.error(error);
-
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
-
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-
 export const generateQuestion = async (req, res) => {
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
-
-    role = role?.trim();
-    experience = experience?.trim();
-    mode = mode?.trim();
-
-    if (!role || !experience || !mode) {
-      return res.status(400).json({ message: "Role, Experience and Mode are required." })
-    }
-
-    const user = await prisma.user.findUnique({ where: { id: req.userId } })
-
-    if (!user) {
-      return res.status(404).json({
-        message: "User not found."
+    const body = z
+      .object({
+        role: z.string().trim().min(1).max(160),
+        experience: z.string().trim().min(1).max(100),
+        mode: z.string().trim().min(1).max(80),
+        resumeText: z.string().max(30000).optional(),
+        projects: z.array(z.string().max(500)).max(30).optional(),
+        skills: z.array(z.string().max(100)).max(100).optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const ai = await generateInterviewQuestionsAI({
+      ...body,
+      company: undefined,
+    });
+    const interview = await prisma.$transaction(async (tx) => {
+      const debit = await tx.user.updateMany({
+        where: {
+          id: req.prismaUserId,
+          isActive: true,
+          credits: { gte: CREDIT_COSTS.INTERVIEW_QUESTIONS },
+        },
+        data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_QUESTIONS } },
       });
-    }
-
-    if (user.credits < 50) {
-      return res.status(400).json({
-        message: "Not enough credits. Minimum 50 required."
-      });
-    }
-
-    const projectText = Array.isArray(projects) && projects.length
-      ? projects.join(", ")
-      : "None";
-
-    const skillsText = Array.isArray(skills) && skills.length
-      ? skills.join(", ")
-      : "None";
-
-    const safeResume = resumeText?.trim() || "None";
-
-    const userPrompt = `
-    Role:${role}
-    Experience:${experience}
-    InterviewMode:${mode}
-    Projects:${projectText}
-    Skills:${skillsText},
-    Resume:${safeResume}
-    `;
-
-    if (!userPrompt.trim()) {
-      return res.status(400).json({
-        message: "Prompt content is empty."
-      });
-    }
-
-    const messages = [
-
-      {
-        role: "system",
-        content: `
-You are a real human interviewer conducting a professional interview.
-
-Speak in simple, natural English as if you are directly talking to the candidate.
-
-Generate exactly 5 interview questions.
-
-Strict Rules:
-- Each question must contain between 15 and 25 words.
-- Each question must be a single complete sentence.
-- Do NOT number them.
-- Do NOT add explanations.
-- Do NOT add extra text before or after.
-- One question per line only.
-- Keep language simple and conversational.
-- Questions must feel practical and realistic.
-
-Difficulty progression:
-Question 1 → easy  
-Question 2 → easy  
-Question 3 → medium  
-Question 4 → medium  
-Question 5 → hard  
-
-Make questions based on the candidate’s role, experience,interviewMode, projects, skills, and resume details.
-`
+      if (!debit.count) {
+        await tx.aICreditUsage.create({
+          data: {
+            userId: req.prismaUserId,
+            featureName: "INTERVIEW_QUESTIONS",
+            creditsConsumed: CREDIT_COSTS.INTERVIEW_QUESTIONS,
+            status: "BLOCKED",
+            provider: ai.provider,
+            model: ai.model,
+            requestId: req.id,
+            latencyMs: ai.latencyMs,
+            estimatedCostUsd: ai.estimatedCostUsd,
+          },
+        });
+        return null;
       }
-      ,
-      {
-        role: "user",
-        content: userPrompt
-      }
-    ];
-
-
-    const aiResponse = await askAi(messages)
-
-    if (!aiResponse || !aiResponse.trim()) {
-           
-      return res.status(500).json({
-        message: "AI returned empty response."
-      });
-
-    }
-
-    const questionsArray = aiResponse
-      .split("\n")
-      .map(q => q.trim())
-      .filter(q => q.length > 0)
-      .slice(0, 5);
-
-    if (questionsArray.length === 0) {
-      
-      return res.status(500).json({
-        message: "AI failed to generate questions."
-      });
-    }
-
-    const [updatedUser, interview] = await prisma.$transaction([
-      prisma.user.update({
-        where: { id: user.id },
-        data: { credits: { decrement: 50 } },
-      }),
-      prisma.interview.create({
+      await tx.aICreditUsage.create({
         data: {
-          userId: user.id,
-          role,
-          experience,
-          mode,
+          userId: req.prismaUserId,
+          featureName: "INTERVIEW_QUESTIONS",
+          creditsConsumed: CREDIT_COSTS.INTERVIEW_QUESTIONS,
+          tokensUsed: ai.tokensUsed,
+          provider: ai.provider,
+          model: ai.model,
+          requestId: req.id,
+          latencyMs: ai.latencyMs,
+          estimatedCostUsd: ai.estimatedCostUsd,
+          status: "SUCCESS",
+        },
+      });
+      return tx.interview.create({
+        data: {
+          userId: req.prismaUserId,
+          role: body.role,
+          experience: body.experience,
+          mode: body.mode,
           status: "IN_PROGRESS",
           questions: {
-            create: questionsArray.map((q, index) => ({
-              question: q,
-              difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
-              timeLimit: [60, 60, 90, 90, 120][index],
+            create: ai.data.questions.map((question, index) => ({
+              ...question,
               order: index,
+              difficulty:
+                question.difficulty ||
+                ["easy", "easy", "medium", "medium", "hard"][index],
+              timeLimit: question.timeLimit || [60, 60, 90, 90, 120][index],
             })),
           },
         },
         include: { questions: { orderBy: { order: "asc" } } },
-      }),
-    ]);
-
-    res.json({
+      });
+    });
+    if (!interview)
+      throw Object.assign(new Error("Insufficient AI credits"), {
+        statusCode: 402,
+      });
+    const user = await prisma.user.findUnique({
+      where: { id: req.prismaUserId },
+      select: { name: true, credits: true },
+    });
+    return res.json({
       interviewId: interview.id,
-      creditsLeft: updatedUser.credits,
-      userName: updatedUser.name,
-      questions: interview.questions
+      questions: interview.questions,
+      userName: user.name,
+      creditsLeft: user.credits,
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    const statusCode =
+      error.statusCode || (error.name === "ZodError" ? 400 : 502);
+    return res
+      .status(statusCode)
+      .json({
+        success: false,
+        error: {
+          code:
+            statusCode === 402
+              ? "INSUFFICIENT_CREDITS"
+              : statusCode === 400
+                ? "VALIDATION_ERROR"
+                : "INTERVIEW_GENERATION_FAILED",
+          message:
+            statusCode >= 500 ? "Interview generation failed." : error.message,
+        },
+        requestId: req.id,
+      });
   }
-}
-
-
+};
 export const submitAnswer = async (req, res) => {
   try {
-    const { interviewId, questionIndex, answer, timeTaken } = req.body
+    const body = z
+      .object({
+        interviewId: z.string().min(1),
+        questionIndex: z.number().int().nonnegative(),
+        answer: z.string().max(10000).default(""),
+        timeTaken: z.number().finite().nonnegative().max(7200),
+      })
+      .strict()
+      .parse(req.body);
+    const { interviewId, questionIndex, answer, timeTaken } = body;
 
     const interview = await prisma.interview.findFirst({
-      where: { id: interviewId, userId: req.userId },
+      where: { id: interviewId, userId: req.prismaUserId },
       include: { questions: { orderBy: { order: "asc" } } },
-    })
+    });
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
     }
 
-    const question = interview.questions[questionIndex]
+    const question = interview.questions[questionIndex];
     if (!question) {
       return res.status(400).json({ message: "Question not found" });
     }
@@ -301,13 +192,18 @@ export const submitAnswer = async (req, res) => {
             interviewId: interview.id,
             finalScore: 0,
             feedback,
-            raw: { questionId: question.id, confidence: 0, communication: 0, correctness: 0 },
+            raw: {
+              questionId: question.id,
+              confidence: 0,
+              communication: 0,
+              correctness: 0,
+            },
           },
         }),
       ]);
 
       return res.json({
-        feedback
+        feedback,
       });
     }
 
@@ -329,126 +225,133 @@ export const submitAnswer = async (req, res) => {
             interviewId: interview.id,
             finalScore: 0,
             feedback,
-            raw: { questionId: question.id, confidence: 0, communication: 0, correctness: 0 },
+            raw: {
+              questionId: question.id,
+              confidence: 0,
+              communication: 0,
+              correctness: 0,
+            },
           },
         }),
       ]);
 
       return res.json({
-        feedback
+        feedback,
       });
     }
 
+    const { data: parsed } = await generateInterviewFeedbackAI({
+      question: question.question,
+      answer,
+    });
 
-    const messages = [
-      {
-        role: "system",
-        content: `
-You are a professional human interviewer evaluating a candidate's answer in a real interview.
+    await prisma
+      .$transaction(async (tx) => {
+        const debit = await tx.user.updateMany({
+          where: {
+            id: req.prismaUserId,
+            isActive: true,
+            credits: { gte: CREDIT_COSTS.INTERVIEW_FEEDBACK },
+          },
+          data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_FEEDBACK } },
+        });
+        if (!debit.count) {
+          await tx.aICreditUsage.create({
+            data: {
+              userId: req.prismaUserId,
+              featureName: "INTERVIEW_FEEDBACK",
+              creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
+              status: "BLOCKED",
+              requestId: req.id,
+            },
+          });
+          return false;
+        }
+        await tx.aICreditUsage.create({
+          data: {
+            userId: req.prismaUserId,
+            featureName: "INTERVIEW_FEEDBACK",
+            creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
+            status: "SUCCESS",
+            requestId: req.id,
+          },
+        });
+        await tx.interviewAnswer.create({
+          data: {
+            interviewId: interview.id,
+            questionId: question.id,
+            answer,
+            timeTaken,
+            score: Number(parsed.finalScore || 0),
+          },
+        });
+        await tx.interviewFeedback.create({
+          data: {
+            interviewId: interview.id,
+            confidence: Number(parsed.confidence || 0),
+            communication: Number(parsed.communication || 0),
+            correctness: Number(parsed.correctness || 0),
+            finalScore: Number(parsed.finalScore || 0),
+            feedback: parsed.feedback || "",
+            raw: { ...parsed, questionId: question.id },
+          },
+        });
+        return true;
+      })
+      .then((charged) => {
+        if (!charged)
+          throw Object.assign(new Error("Insufficient AI credits"), {
+            statusCode: 402,
+          });
+      });
 
-Evaluate naturally and fairly, like a real person would.
-
-Score the answer in these areas (0 to 10):
-
-1. Confidence – Does the answer sound clear, confident, and well-presented?
-2. Communication – Is the language simple, clear, and easy to understand?
-3. Correctness – Is the answer accurate, relevant, and complete?
-
-Rules:
-- Be realistic and unbiased.
-- Do not give random high scores.
-- If the answer is weak, score low.
-- If the answer is strong and detailed, score high.
-- Consider clarity, structure, and relevance.
-
-Calculate:
-finalScore = average of confidence, communication, and correctness (rounded to nearest whole number).
-
-Feedback Rules:
-- Write natural human feedback.
-- 10 to 15 words only.
-- Sound like real interview feedback.
-- Can suggest improvement if needed.
-- Do NOT repeat the question.
-- Do NOT explain scoring.
-- Keep tone professional and honest.
-
-Return ONLY valid JSON in this format:
-
-{
-  "confidence": number,
-  "communication": number,
-  "correctness": number,
-  "finalScore": number,
-  "feedback": "short human feedback"
-}
-`
-      }
-      ,
-      {
-        role: "user",
-        content: `
-Question: ${question.question}
-Answer: ${answer}
-`
-      }
-    ];
-
-
-    const aiResponse = await askAi(messages)
-
-
-    const parsed = JSON.parse(aiResponse);
-
-    await prisma.$transaction([
-      prisma.interviewAnswer.create({
-        data: {
-          interviewId: interview.id,
-          questionId: question.id,
-          answer,
-          timeTaken,
-          score: Number(parsed.finalScore || 0),
-        },
-      }),
-      prisma.interviewFeedback.create({
-        data: {
-          interviewId: interview.id,
-          confidence: Number(parsed.confidence || 0),
-          communication: Number(parsed.communication || 0),
-          correctness: Number(parsed.correctness || 0),
-          finalScore: Number(parsed.finalScore || 0),
-          feedback: parsed.feedback || "",
-          raw: { ...parsed, questionId: question.id },
-        },
-      }),
-    ]);
-
-
-    return res.status(200).json({feedback :parsed.feedback})
+    return res.status(200).json({ feedback: parsed.feedback });
   } catch (error) {
-    return res.status(500).json({message:`failed to submit answer ${error}`})
-
+    const statusCode =
+      error.statusCode || (error.name === "ZodError" ? 400 : 500);
+    return res
+      .status(statusCode)
+      .json({
+        success: false,
+        error: {
+          code:
+            statusCode === 402
+              ? "INSUFFICIENT_CREDITS"
+              : statusCode === 400
+                ? "VALIDATION_ERROR"
+                : "ANSWER_SUBMISSION_FAILED",
+          message:
+            statusCode >= 500 ? "Unable to submit answer." : error.message,
+        },
+        requestId: req.id,
+      });
   }
-}
+};
 
-
-export const finishInterview = async (req,res) => {
+export const finishInterview = async (req, res) => {
   try {
-    const {interviewId} = req.body
+    const { interviewId } = z
+      .object({ interviewId: z.string().min(1) })
+      .strict()
+      .parse(req.body);
     const interview = await prisma.interview.findFirst({
-      where: { id: interviewId, userId: req.userId },
+      where: { id: interviewId, userId: req.prismaUserId },
       include: {
         questions: { orderBy: { order: "asc" } },
         answers: true,
         feedback: true,
       },
-    })
-    if(!interview){
-      return res.status(400).json({message:"failed to find Interview"})
+    });
+    if (!interview) {
+      return res.status(400).json({ message: "failed to find Interview" });
     }
 
-    const feedbackByQuestionId = new Map(interview.feedback.map((item) => [item.raw?.questionId, item]));
-    const answerByQuestionId = new Map(interview.answers.map((item) => [item.questionId, item]));
+    const feedbackByQuestionId = new Map(
+      interview.feedback.map((item) => [item.raw?.questionId, item]),
+    );
+    const answerByQuestionId = new Map(
+      interview.answers.map((item) => [item.questionId, item]),
+    );
     const totalQuestions = interview.questions.length;
 
     let totalScore = 0;
@@ -465,13 +368,9 @@ export const finishInterview = async (req,res) => {
       totalCorrectness += feedbackRecord?.correctness || 0;
     });
 
-    const finalScore = totalQuestions
-      ? totalScore / totalQuestions
-      : 0;
+    const finalScore = totalQuestions ? totalScore / totalQuestions : 0;
 
-    const avgConfidence = totalQuestions
-      ? totalConfidence / totalQuestions
-      : 0;
+    const avgConfidence = totalQuestions ? totalConfidence / totalQuestions : 0;
 
     const avgCommunication = totalQuestions
       ? totalCommunication / totalQuestions
@@ -481,17 +380,17 @@ export const finishInterview = async (req,res) => {
       ? totalCorrectness / totalQuestions
       : 0;
 
-    await prisma.interview.update({
-      where: { id: interview.id },
-      data: {
-        finalScore,
-        status: "COMPLETED",
-      },
+    await prisma.interview.updateMany({
+      where: { id: interview.id, userId: req.prismaUserId },
+      data: { finalScore, status: "COMPLETED" },
     });
 
     const algorithmAnalysis = {
       interviewScore: calculateAdaptiveInterviewScore(interview.feedback),
-      progress: generateInterviewProgress(interview.answers.length, totalQuestions),
+      progress: generateInterviewProgress(
+        interview.answers.length,
+        totalQuestions,
+      ),
     };
 
     return res.status(200).json({
@@ -504,24 +403,32 @@ export const finishInterview = async (req,res) => {
         const answerRecord = answerByQuestionId.get(q.id);
         const feedbackRecord = feedbackByQuestionId.get(q.id);
         return {
-        question: q.question,
-        score: answerRecord?.score || feedbackRecord?.finalScore || 0,
-        feedback: feedbackRecord?.feedback || "",
-        confidence: feedbackRecord?.confidence || 0,
-        communication: feedbackRecord?.communication || 0,
-        correctness: feedbackRecord?.correctness || 0,
-      }}),
-    })
+          question: q.question,
+          score: answerRecord?.score || feedbackRecord?.finalScore || 0,
+          feedback: feedbackRecord?.feedback || "",
+          confidence: feedbackRecord?.confidence || 0,
+          communication: feedbackRecord?.communication || 0,
+          correctness: feedbackRecord?.correctness || 0,
+        };
+      }),
+    });
   } catch (error) {
-    return res.status(500).json({message:`failed to finish Interview ${error}`})
+    return res
+      .status(500)
+      .json({
+        success: false,
+        error: {
+          code: "INTERVIEW_FINISH_FAILED",
+          message: "Unable to finish interview.",
+        },
+      });
   }
-}
+};
 
-
-export const getMyInterviews = async (req,res) => {
+export const getMyInterviews = async (req, res) => {
   try {
     const interviews = await prisma.interview.findMany({
-      where: { userId: req.userId },
+      where: { userId: req.prismaUserId },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -534,31 +441,41 @@ export const getMyInterviews = async (req,res) => {
       },
     });
 
-    return res.status(200).json(interviews)
-
+    return res.status(200).json(interviews);
   } catch (error) {
-     return res.status(500).json({message:`failed to find currentUser Interview ${error}`})
+    return res
+      .status(500)
+      .json({
+        success: false,
+        error: {
+          code: "INTERVIEW_LIST_FAILED",
+          message: "Unable to load interviews.",
+        },
+      });
   }
-}
+};
 
-export const getInterviewReport = async (req,res) => {
+export const getInterviewReport = async (req, res) => {
   try {
     const interview = await prisma.interview.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: req.params.id, userId: req.prismaUserId },
       include: {
         questions: { orderBy: { order: "asc" } },
         answers: true,
         feedback: true,
       },
-    })
+    });
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
     }
 
-
-    const feedbackByQuestionId = new Map(interview.feedback.map((item) => [item.raw?.questionId, item]));
-    const answerByQuestionId = new Map(interview.answers.map((item) => [item.questionId, item]));
+    const feedbackByQuestionId = new Map(
+      interview.feedback.map((item) => [item.raw?.questionId, item]),
+    );
+    const answerByQuestionId = new Map(
+      interview.answers.map((item) => [item.questionId, item]),
+    );
     const totalQuestions = interview.questions.length;
 
     let totalConfidence = 0;
@@ -571,9 +488,7 @@ export const getInterviewReport = async (req,res) => {
       totalCommunication += feedbackRecord?.communication || 0;
       totalCorrectness += feedbackRecord?.correctness || 0;
     });
-    const avgConfidence = totalQuestions
-      ? totalConfidence / totalQuestions
-      : 0;
+    const avgConfidence = totalQuestions ? totalConfidence / totalQuestions : 0;
 
     const avgCommunication = totalQuestions
       ? totalCommunication / totalQuestions
@@ -583,7 +498,7 @@ export const getInterviewReport = async (req,res) => {
       ? totalCorrectness / totalQuestions
       : 0;
 
-       return res.json({
+    return res.json({
       finalScore: interview.finalScore,
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
@@ -600,47 +515,356 @@ export const getInterviewReport = async (req,res) => {
           communication: feedbackRecord?.communication || 0,
           correctness: feedbackRecord?.correctness || 0,
         };
-      })
+      }),
     });
-
   } catch (error) {
-    return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
+    return res
+      .status(500)
+      .json({
+        success: false,
+        error: {
+          code: "INTERVIEW_REPORT_FAILED",
+          message: "Unable to load interview report.",
+        },
+      });
   }
-}
+};
 
 export const createInterview = asyncHandler(async (req, res) => {
-  const body = parse(z.object({ role: z.string(), experience: z.string().optional(), mode: z.string(), company: z.string().optional(), difficulty: z.string().optional() }), req.body);
-  const interview = await prisma.interview.create({ data: { ...body, userId: req.prismaUserId, status: "DRAFT" } });
+  const body = parse(
+    z
+      .object({
+        role: z.string().trim().min(1).max(160),
+        experience: z.string().max(100).optional(),
+        mode: z.string().trim().min(1).max(80),
+        company: z.string().max(160).optional(),
+        difficulty: z
+          .enum(["EASY", "MEDIUM", "HARD", "easy", "medium", "hard"])
+          .optional(),
+        status: z.enum(["DRAFT", "IN_PROGRESS"]).optional(),
+      })
+      .strict(),
+    req.body,
+  );
+  const interview = await prisma.interview.create({
+    data: { ...body, userId: req.prismaUserId, status: "DRAFT" },
+  });
   return successResponse(res, "Interview created", interview, 201);
 });
 
-export const listInterviews = asyncHandler(async (req, res) => successResponse(res, "Interviews fetched", await prisma.interview.findMany({ where: userWhere(req), include: { questions: true, feedback: true }, orderBy: { createdAt: "desc" } })));
+export const listInterviews = asyncHandler(async (req, res) =>
+  successResponse(
+    res,
+    "Interviews fetched",
+    await prisma.interview.findMany({
+      where: userWhere(req),
+      include: { questions: true, feedback: true },
+      orderBy: { createdAt: "desc" },
+    }),
+  ),
+);
 
-export const getInterview = asyncHandler(async (req, res) => successResponse(res, "Interview fetched", await assertOwned("interview", req.params.id, req.prismaUserId, { questions: true, answers: true, feedback: true, video: true })));
+export const getInterview = asyncHandler(async (req, res) =>
+  successResponse(
+    res,
+    "Interview fetched",
+    await assertOwned("interview", req.params.id, req.prismaUserId, {
+      questions: true,
+      answers: true,
+      feedback: true,
+      video: true,
+    }),
+  ),
+);
 
-export const updateInterview = asyncHandler(async (req, res) => { await assertOwned("interview", req.params.id, req.prismaUserId); return successResponse(res, "Interview updated", await prisma.interview.update({ where: { id: req.params.id }, data: req.body })); });
+export const updateInterview = asyncHandler(async (req, res) => {
+  await assertOwned("interview", req.params.id, req.prismaUserId);
+  const body = parse(
+    z
+      .object({
+        role: z.string().trim().min(1).max(160).optional(),
+        experience: z.string().max(100).optional(),
+        mode: z.string().trim().min(1).max(80).optional(),
+        company: z.string().max(160).optional(),
+        difficulty: z.string().max(40).optional(),
+      })
+      .strict(),
+    req.body,
+  );
+  await prisma.interview.updateMany({
+    where: { id: req.params.id, userId: req.prismaUserId },
+    data: body,
+  });
+  return successResponse(
+    res,
+    "Interview updated",
+    await assertOwned("interview", req.params.id, req.prismaUserId),
+  );
+});
 
-export const deleteInterview = asyncHandler(async (req, res) => { await assertOwned("interview", req.params.id, req.prismaUserId); await prisma.interview.delete({ where: { id: req.params.id } }); return successResponse(res, "Interview deleted"); });
+export const deleteInterview = asyncHandler(async (req, res) => {
+  await assertOwned("interview", req.params.id, req.prismaUserId);
+  await prisma.interview.delete({ where: { id: req.params.id } });
+  return successResponse(res, "Interview deleted");
+});
 
 export const createInterviewQuestions = asyncHandler(async (req, res) => {
-  const interview = await assertOwned("interview", req.params.id, req.prismaUserId);
+  const interview = await assertOwned(
+    "interview",
+    req.params.id,
+    req.prismaUserId,
+  );
   const ai = await generateInterviewQuestionsAI(interview);
-  const questions = await prisma.$transaction((ai.data.questions || []).map((q) => prisma.interviewQuestion.create({ data: { ...q, interviewId: interview.id } })));
+  await consumeCredits({
+    userId: req.prismaUserId,
+    featureName: "INTERVIEW_QUESTIONS",
+    credits: CREDIT_COSTS.INTERVIEW_QUESTIONS,
+    tokensUsed: ai.tokensUsed,
+    provider: ai.provider,
+    model: ai.model,
+    requestId: req.id,
+    latencyMs: ai.latencyMs,
+    estimatedCostUsd: ai.estimatedCostUsd,
+    metadata: { interviewId: interview.id },
+  });
+  const questions = await prisma.$transaction(async (tx) => {
+    const debit = await tx.user.updateMany({
+      where: {
+        id: req.prismaUserId,
+        isActive: true,
+        credits: { gte: CREDIT_COSTS.INTERVIEW_QUESTIONS },
+      },
+      data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_QUESTIONS } },
+    });
+    if (!debit.count) {
+      await tx.aICreditUsage.create({
+        data: {
+          userId: req.prismaUserId,
+          featureName: "INTERVIEW_QUESTIONS",
+          creditsConsumed: CREDIT_COSTS.INTERVIEW_QUESTIONS,
+          status: "BLOCKED",
+          provider: ai.provider,
+          model: ai.model,
+          requestId: req.id,
+          latencyMs: ai.latencyMs,
+          estimatedCostUsd: ai.estimatedCostUsd,
+        },
+      });
+      return null;
+    }
+    await tx.aICreditUsage.create({
+      data: {
+        userId: req.prismaUserId,
+        featureName: "INTERVIEW_QUESTIONS",
+        creditsConsumed: CREDIT_COSTS.INTERVIEW_QUESTIONS,
+        tokensUsed: ai.tokensUsed,
+        provider: ai.provider,
+        model: ai.model,
+        requestId: req.id,
+        latencyMs: ai.latencyMs,
+        estimatedCostUsd: ai.estimatedCostUsd,
+        status: "SUCCESS",
+        metadata: { interviewId: interview.id },
+      },
+    });
+    return Promise.all(
+      ai.data.questions.map((question, index) =>
+        tx.interviewQuestion.create({
+          data: { ...question, order: index, interviewId: interview.id },
+        }),
+      ),
+    );
+  });
+  if (!questions)
+    throw Object.assign(new Error("Insufficient AI credits"), {
+      statusCode: 402,
+    });
   return successResponse(res, "Interview questions generated", questions);
 });
 
+export const createCompanySpecificInterview = asyncHandler(async (req, res) => {
+  const body = parse(
+    z
+      .object({
+        company: z.string().trim().min(1).max(160),
+        role: z.string().trim().min(1).max(160),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+      })
+      .strict(),
+    req.body,
+  );
+  const ai = await generateInterviewQuestionsAI({
+    role: body.role,
+    company: body.company,
+    difficulty: body.difficulty,
+    mode: "company-specific",
+  });
+  const interview = await prisma.$transaction(async (tx) => {
+    const debit = await tx.user.updateMany({
+      where: {
+        id: req.prismaUserId,
+        isActive: true,
+        credits: { gte: CREDIT_COSTS.INTERVIEW_QUESTIONS },
+      },
+      data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_QUESTIONS } },
+    });
+    if (!debit.count)
+      throw Object.assign(new Error("Insufficient AI credits"), {
+        statusCode: 402,
+      });
+    await tx.aICreditUsage.create({
+      data: {
+        userId: req.prismaUserId,
+        featureName: "INTERVIEW_QUESTIONS",
+        creditsConsumed: CREDIT_COSTS.INTERVIEW_QUESTIONS,
+        tokensUsed: ai.tokensUsed,
+        provider: ai.provider,
+        model: ai.model,
+        requestId: req.id,
+        latencyMs: ai.latencyMs,
+        estimatedCostUsd: ai.estimatedCostUsd,
+        status: "SUCCESS",
+        metadata: { company: body.company, role: body.role },
+      },
+    });
+    return tx.interview.create({
+      data: {
+        userId: req.prismaUserId,
+        company: body.company,
+        role: body.role,
+        mode: "COMPANY_SPECIFIC",
+        difficulty: body.difficulty,
+        status: "IN_PROGRESS",
+        questions: {
+          create: ai.data.questions.map((question, index) => ({
+            ...question,
+            order: index,
+          })),
+        },
+      },
+      include: { questions: { orderBy: { order: "asc" } } },
+    });
+  });
+  return successResponse(
+    res,
+    "Company-specific interview generated",
+    interview,
+    201,
+  );
+});
+
 export const createInterviewAnswer = asyncHandler(async (req, res) => {
-  await assertOwned("interview", req.params.id, req.prismaUserId);
-  const body = parse(z.object({ questionId: z.string().optional(), answer: z.string(), timeTaken: z.number().optional() }), req.body);
-  const answer = await prisma.interviewAnswer.create({ data: { ...body, interviewId: req.params.id } });
+  const interview = await assertOwned(
+    "interview",
+    req.params.id,
+    req.prismaUserId,
+  );
+  const body = parse(
+    z
+      .object({
+        questionId: z.string().optional(),
+        answer: z.string().max(10000),
+        timeTaken: z.number().finite().nonnegative().max(7200).optional(),
+      })
+      .strict(),
+    req.body,
+  );
+  if (
+    body.questionId &&
+    !(await prisma.interviewQuestion.findFirst({
+      where: { id: body.questionId, interviewId: interview.id },
+      select: { id: true },
+    }))
+  )
+    throw Object.assign(new Error("Question not found"), { statusCode: 404 });
+  const answer = await prisma.interviewAnswer.create({
+    data: { ...body, interviewId: interview.id },
+  });
   return successResponse(res, "Interview answer saved", answer, 201);
 });
 
 export const createInterviewFeedback = asyncHandler(async (req, res) => {
-  const interview = await assertOwned("interview", req.params.id, req.prismaUserId, { questions: true });
-  const ai = await generateInterviewFeedbackAI(req.body);
-  await consumeCredits({ userId: req.prismaUserId, featureName: "INTERVIEW_FEEDBACK", credits: CREDIT_COSTS.INTERVIEW_FEEDBACK, tokensUsed: ai.tokensUsed, metadata: { interviewId: interview.id } });
-  const feedback = await prisma.interviewFeedback.create({ data: { interviewId: interview.id, ...ai.data, raw: ai.data } });
-  await prisma.interview.update({ where: { id: interview.id }, data: { finalScore: ai.data.finalScore, status: "COMPLETED" } });
+  const interview = await assertOwned(
+    "interview",
+    req.params.id,
+    req.prismaUserId,
+    { questions: true },
+  );
+  const body = parse(
+    z
+      .object({
+        questionId: z.string().optional(),
+        question: z.string().max(5000).optional(),
+        answer: z.string().min(1).max(20000),
+      })
+      .strict(),
+    req.body,
+  );
+  const ownedQuestion = body.questionId
+    ? interview.questions.find((item) => item.id === body.questionId)
+    : null;
+  if (body.questionId && !ownedQuestion)
+    throw Object.assign(new Error("Question not found"), { statusCode: 404 });
+  const ai = await generateInterviewFeedbackAI({
+    question: ownedQuestion?.question || body.question || "Interview response",
+    answer: body.answer,
+  });
+  const feedback = await prisma.$transaction(async (tx) => {
+    const debit = await tx.user.updateMany({
+      where: {
+        id: req.prismaUserId,
+        isActive: true,
+        credits: { gte: CREDIT_COSTS.INTERVIEW_FEEDBACK },
+      },
+      data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_FEEDBACK } },
+    });
+    if (!debit.count) {
+      await tx.aICreditUsage.create({
+        data: {
+          userId: req.prismaUserId,
+          featureName: "INTERVIEW_FEEDBACK",
+          creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
+          status: "BLOCKED",
+          provider: ai.provider,
+          model: ai.model,
+          requestId: req.id,
+          latencyMs: ai.latencyMs,
+          estimatedCostUsd: ai.estimatedCostUsd,
+        },
+      });
+      return null;
+    }
+    await tx.aICreditUsage.create({
+      data: {
+        userId: req.prismaUserId,
+        featureName: "INTERVIEW_FEEDBACK",
+        creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
+        tokensUsed: ai.tokensUsed,
+        provider: ai.provider,
+        model: ai.model,
+        requestId: req.id,
+        latencyMs: ai.latencyMs,
+        estimatedCostUsd: ai.estimatedCostUsd,
+        status: "SUCCESS",
+        metadata: { interviewId: interview.id },
+      },
+    });
+    const saved = await tx.interviewFeedback.create({
+      data: {
+        interviewId: interview.id,
+        ...ai.data,
+        raw: { ...ai.data, questionId: body.questionId },
+      },
+    });
+    await tx.interview.updateMany({
+      where: { id: interview.id, userId: req.prismaUserId },
+      data: { finalScore: ai.data.finalScore, status: "COMPLETED" },
+    });
+    return saved;
+  });
+  if (!feedback)
+    throw Object.assign(new Error("Insufficient AI credits"), {
+      statusCode: 402,
+    });
   return successResponse(res, "Interview feedback generated", feedback);
 });

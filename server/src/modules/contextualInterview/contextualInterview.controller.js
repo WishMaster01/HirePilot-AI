@@ -33,6 +33,11 @@ export const createContextualVideoInterview = asyncHandler(async (req, res) => {
     featureName: "CONTEXTUAL_VIDEO_INTERVIEW",
     credits: CREDIT_COSTS.CONTEXTUAL_VIDEO_INTERVIEW,
     tokensUsed: ai.tokensUsed,
+    provider: ai.provider,
+    model: ai.model,
+    requestId: req.id,
+    latencyMs: ai.latencyMs,
+    estimatedCostUsd: ai.estimatedCostUsd,
     metadata: { targetRole: body.targetRole, githubUrl: body.githubUrl },
   });
 
@@ -57,15 +62,20 @@ export const createContextualVideoInterview = asyncHandler(async (req, res) => {
     include: { questions: { orderBy: { order: "asc" } } },
   });
 
-  return successResponse(res, "Contextual video interview generated", {
-    interview,
-    assistantPersona: ai.data.assistantPersona,
-    contextSummary: ai.data.contextSummary,
-    openingPrompt: ai.data.openingPrompt,
-    videoInterviewTips: ai.data.videoInterviewTips || [],
-    riskAreas: ai.data.riskAreas || [],
-    sourceQuestions: ai.data.questions || [],
-  }, 201);
+  return successResponse(
+    res,
+    "Contextual video interview generated",
+    {
+      interview,
+      assistantPersona: ai.data.assistantPersona,
+      contextSummary: ai.data.contextSummary,
+      openingPrompt: ai.data.openingPrompt,
+      videoInterviewTips: ai.data.videoInterviewTips || [],
+      riskAreas: ai.data.riskAreas || [],
+      sourceQuestions: ai.data.questions || [],
+    },
+    201,
+  );
 });
 
 export const createProfileTrainingQuestions = asyncHandler(async (req, res) => {
@@ -77,8 +87,18 @@ export const createProfileTrainingQuestions = asyncHandler(async (req, res) => {
     featureName: "PROFILE_INTERVIEW_TRAINING",
     credits: CREDIT_COSTS.PROFILE_INTERVIEW_TRAINING,
     tokensUsed: ai.tokensUsed,
+    provider: ai.provider,
+    model: ai.model,
+    requestId: req.id,
+    latencyMs: ai.latencyMs,
+    estimatedCostUsd: ai.estimatedCostUsd,
     metadata: { targetRole: body.targetRole, githubUrl: body.githubUrl },
   });
 
-  return successResponse(res, "Profile-based interview training generated", ai.data, 201);
+  return successResponse(
+    res,
+    "Profile-based interview training generated",
+    ai.data,
+    201,
+  );
 });

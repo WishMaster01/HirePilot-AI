@@ -15,7 +15,11 @@ export const callGeminiProvider = async (prompt) => {
         contents: [
           {
             role: "user",
-            parts: [{ text: `${prompt}\n\nReturn strict JSON only. Do not use markdown.` }],
+            parts: [
+              {
+                text: `${prompt}\n\nReturn strict JSON only. Do not use markdown.`,
+              },
+            ],
           },
         ],
         generationConfig: {
@@ -26,17 +30,32 @@ export const callGeminiProvider = async (prompt) => {
       {
         headers: { "Content-Type": "application/json" },
         timeout: 45000,
-      }
+      },
     );
 
-    const content = response?.data?.candidates?.[0]?.content?.parts?.map((part) => part.text).join("");
+    const content = response?.data?.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text)
+      .join("");
     if (!content || !content.trim()) {
       throw new Error("Gemini returned an empty response.");
     }
 
-    return content;
+    const usage = response?.data?.usageMetadata;
+    return {
+      text: content,
+      model,
+      tokensUsed:
+        Number(
+          usage?.totalTokenCount ||
+            (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
+        ) || undefined,
+    };
   } catch (error) {
-    throw new Error(error.response?.data?.error?.message || error.message || "Gemini API error.");
+    throw new Error(
+      error.response?.data?.error?.message ||
+        error.message ||
+        "Gemini API error.",
+    );
   }
 };
 

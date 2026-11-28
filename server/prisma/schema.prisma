@@ -823,7 +823,8 @@ model Payment {
   userId     String
   user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   provider   String
-  providerId String?
+  providerId String?       @unique
+  providerPaymentId String? @unique
   plan       String?
   amount     Int
   currency   String        @default("INR")
@@ -843,6 +844,11 @@ model AICreditUsage {
   user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   featureName     String
   tokensUsed      Int?
+  estimatedCostUsd Float?
+  provider        String?
+  model           String?
+  requestId       String?
+  latencyMs       Int?
   creditsConsumed Int
   status          RequestStatus
   metadata        Json?
@@ -851,6 +857,8 @@ model AICreditUsage {
   @@index([userId])
   @@index([featureName])
   @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([requestId])
 }
 
 model Notification {

@@ -27,12 +27,21 @@ export const createRazorpayOrderRequest = async (payload) => {
   return response.data;
 };
 
-export const verifyRazorpayPaymentSignature = ({ orderId, paymentId, signature }) => {
+export const verifyRazorpayPaymentSignature = ({
+  orderId,
+  paymentId,
+  signature,
+}) => {
   const { keySecret } = getRazorpayConfig();
   const expectedSignature = crypto
     .createHmac("sha256", keySecret)
     .update(`${orderId}|${paymentId}`)
     .digest("hex");
 
-  return expectedSignature === signature;
+  const expected = Buffer.from(expectedSignature, "hex");
+  const supplied = Buffer.from(String(signature || ""), "hex");
+  return (
+    expected.length === supplied.length &&
+    crypto.timingSafeEqual(expected, supplied)
+  );
 };

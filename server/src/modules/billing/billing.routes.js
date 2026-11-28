@@ -5,14 +5,16 @@ import {
   createOrder,
   getCreditUsage,
   getMySubscription,
+  razorpayWebhook,
   verifyPayment,
 } from "./billing.controller.js";
 
 const billingRouter = express.Router();
 const protectedRoute = [isAuth, attachPrismaUser];
 
-billingRouter.post("/payment/order", isAuth, createOrder);
-billingRouter.post("/payment/verify", isAuth, verifyPayment);
+billingRouter.post("/payment/order", protectedRoute, createOrder);
+billingRouter.post("/payment/webhook", razorpayWebhook);
+billingRouter.post("/payment/verify", protectedRoute, verifyPayment);
 billingRouter.get("/subscriptions/me", protectedRoute, getMySubscription);
 billingRouter.get("/credits/usage", protectedRoute, getCreditUsage);
 

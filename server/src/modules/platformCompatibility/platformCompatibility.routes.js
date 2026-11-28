@@ -4,11 +4,11 @@ import {
   attachPrismaUser,
   requireRole,
 } from "../../middlewares/prismaAuth.middleware.js";
-import { aiLimiter } from "../../middlewares/security.middleware.js";
 import {
-  mediaUpload,
-  resumeUpload,
-} from "../../middlewares/upload.middleware.js";
+  aiLimiter,
+  authLimiter,
+} from "../../middlewares/security.middleware.js";
+import { resumeUpload } from "../../middlewares/upload.middleware.js";
 import asyncHandler from "../../shared/asyncHandler.js";
 import {
   createOrder,
@@ -17,26 +17,16 @@ import {
   verifyPayment,
 } from "../billing/billing.controller.js";
 import {
-  analyzeCareer,
-  analyzeCodeReview,
-  analyzeResume,
-  analyzeResumeGaps,
-  analyzeResumeProject,
-  analyzeVideo,
-  atsCheckResume,
   awardXp,
   buildResume,
-  createCompanySpecificInterview,
   createDailyGoal,
   createEmailReport,
   createInterview,
   createPeerInterview,
-  createPortfolioSuggestions,
   getAdminAiUsage,
   getAdminRevenue,
   getBillingCredits,
   getBillingPlans,
-  getCareerProfile,
   getCareerScores,
   getCommunityLeaderboard,
   getContentModeration,
@@ -50,21 +40,14 @@ import {
   getRankedNotifications,
   getRecommendedJobs,
   getReminders,
-  getResumeHistory,
   getStreaks,
   getSystemHealth,
-  getVideo,
   loginWithPassword,
   logoutWithPost,
-  matchJobs,
-  optimizeResumeKeywords,
   prepareCompany,
   reactToCommunityPost,
   registerWithPassword,
-  rewriteResume,
-  saveCareerProfile,
   unlockBadge,
-  updateCareerProfile,
   updateUserSecurity,
   uploadResume,
 } from "./platformCompatibility.controller.js";
@@ -75,14 +58,10 @@ const aiRoute = [isAuth, attachPrismaUser, aiLimiter];
 const adminRoute = [isAuth, attachPrismaUser, requireRole("ADMIN")];
 const run = (controller) => asyncHandler(controller);
 
-router.post("/auth/register", run(registerWithPassword));
-router.post("/auth/login", run(loginWithPassword));
-router.post("/auth/logout", run(logoutWithPost));
+router.post("/auth/register", authLimiter, run(registerWithPassword));
+router.post("/auth/login", authLimiter, run(loginWithPassword));
+router.post("/auth/logout", protectedRoute, run(logoutWithPost));
 
-router.get("/career/profile", protectedRoute, run(getCareerProfile));
-router.post("/career/profile", protectedRoute, run(saveCareerProfile));
-router.patch("/career/profile", protectedRoute, run(updateCareerProfile));
-router.post("/career/analyze", aiRoute, run(analyzeCareer));
 router.get("/career/scores", protectedRoute, run(getCareerScores));
 
 router.post(
@@ -92,14 +71,6 @@ router.post(
   run(uploadResume),
 );
 router.post("/resume/build", protectedRoute, run(buildResume));
-router.post("/resume/analyze", aiRoute, run(analyzeResume));
-router.post("/resume/ats-check", aiRoute, run(atsCheckResume));
-router.post("/resume/rewrite", aiRoute, run(rewriteResume));
-router.post("/resume/keyword-optimize", aiRoute, run(optimizeResumeKeywords));
-router.post("/resume/gap-analysis", aiRoute, run(analyzeResumeGaps));
-router.get("/resume/history", protectedRoute, run(getResumeHistory));
-
-router.post("/jobs/match", aiRoute, run(matchJobs));
 router.get("/jobs/recommended", protectedRoute, run(getRecommendedJobs));
 router.get("/jobs/:id", protectedRoute, run(getJob));
 
@@ -107,29 +78,14 @@ router.get("/placements/stats", protectedRoute, run(getPlacementStats));
 router.post("/company/prepare", aiRoute, run(prepareCompany));
 
 router.post("/interviews/create", protectedRoute, run(createInterview));
-router.post(
-  "/interviews/company-specific",
-  aiRoute,
-  run(createCompanySpecificInterview),
-);
+// The canonical interview router owns this legacy endpoint alias.
 
-router.post(
-  "/video/analyze",
-  aiRoute,
-  mediaUpload.single("media"),
-  run(analyzeVideo),
-);
-router.get("/video/:interviewId", protectedRoute, run(getVideo));
+// Video aliases are handled by the canonical video analysis module.
 
 router.get("/dsa/progress", protectedRoute, run(getDsaProgress));
-router.post("/code-review/analyze", aiRoute, run(analyzeCodeReview));
+// Code review is handled by the canonical DSA module.
 
-router.post("/portfolio/suggestions", aiRoute, run(createPortfolioSuggestions));
-router.post(
-  "/portfolio/resume-project-analysis",
-  aiRoute,
-  run(analyzeResumeProject),
-);
+// Portfolio analysis aliases are handled by the canonical project module.
 router.get("/linkedin/history", protectedRoute, run(getLinkedInHistory));
 
 router.get(

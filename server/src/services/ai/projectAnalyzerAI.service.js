@@ -2,41 +2,43 @@ import { callAIJson } from "./baseAI.service.js";
 import { buildProjectAnalyzerPrompt } from "../../ai/prompts/projectAnalyzer.prompt.js";
 
 export const analyzeProjectAI = async ({ githubUrl }) => {
-  const fallback = {
-    projectScore: 82,
-    architectureReview: { summary: "Clear project structure; add tests, API docs, and deployment notes." },
-    resumeValueScore: 88,
-    suggestions: ["Add README screenshots", "Document architecture", "Add CI pipeline"],
-    interviewQuestions: [
-      "How is your project structured?",
-      "How do you handle errors and authentication?",
-      "How would you scale this project?",
-    ],
-  };
-
   const result = await callAIJson({
     prompt: buildProjectAnalyzerPrompt({ githubUrl }),
-    fallback,
     schemaName: "projectAnalyzer",
   });
-  const data = result.data || fallback;
+  const data = result.data;
   result.data = {
-    projectScore: data.projectScore ?? fallback.projectScore,
-    architectureReview: data.architectureReview || {
-      architectureScore: data.architectureScore,
-      productionReadinessScore: data.productionReadinessScore,
-      strengths: data.strengths || [],
-      weaknesses: data.weaknesses || [],
-      securityIssues: data.securityIssues || [],
-    },
-    resumeValueScore: data.resumeValueScore ?? fallback.resumeValueScore,
-    suggestions: data.suggestions || {
-      missingFeatures: data.missingFeatures || [],
-      scalabilitySuggestions: data.scalabilitySuggestions || [],
-      improvementRoadmap: data.improvementRoadmap || [],
-      resumeDescription: data.resumeDescription,
-    },
-    interviewQuestions: data.interviewQuestions || fallback.interviewQuestions,
+    projectScore: data.projectScore,
+    architectureReview:
+      data.architectureReview ||
+      (data.architectureScore !== undefined ||
+      data.productionReadinessScore !== undefined ||
+      data.strengths ||
+      data.weaknesses ||
+      data.securityIssues
+        ? {
+            architectureScore: data.architectureScore,
+            productionReadinessScore: data.productionReadinessScore,
+            strengths: data.strengths || [],
+            weaknesses: data.weaknesses || [],
+            securityIssues: data.securityIssues || [],
+          }
+        : undefined),
+    resumeValueScore: data.resumeValueScore,
+    suggestions:
+      data.suggestions ||
+      (data.missingFeatures ||
+      data.scalabilitySuggestions ||
+      data.improvementRoadmap ||
+      data.resumeDescription
+        ? {
+            missingFeatures: data.missingFeatures || [],
+            scalabilitySuggestions: data.scalabilitySuggestions || [],
+            improvementRoadmap: data.improvementRoadmap || [],
+            resumeDescription: data.resumeDescription,
+          }
+        : undefined),
+    interviewQuestions: data.interviewQuestions,
   };
   return result;
 };

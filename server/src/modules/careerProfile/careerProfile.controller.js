@@ -4,22 +4,17 @@ import asyncHandler from "../../shared/asyncHandler.js";
 import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 import { analyzeCareerProfileAI } from "../../services/ai/careerProfileAI.service.js";
-import { analyzeResumeAI, optimizeKeywordsAI, rewriteResumeAI } from "../../services/ai/resumeAI.service.js";
-import { analyzeJobMatchAI } from "../../services/ai/jobMatchAI.service.js";
-import { generateInterviewFeedbackAI, generateInterviewQuestionsAI } from "../../services/ai/interviewAI.service.js";
-import { analyzeVideoAI } from "../../services/ai/videoAnalysisAI.service.js";
-import { generateRoadmapAI } from "../../services/ai/roadmapAI.service.js";
-import { assessDsaAI, reviewCodeAI } from "../../services/ai/dsaAI.service.js";
-import { analyzeProjectAI } from "../../services/ai/projectAnalyzerAI.service.js";
-import { analyzeLinkedInAI } from "../../services/ai/linkedInAI.service.js";
-import { generatePlacementReportAI } from "../../services/ai/placementAI.service.js";
-import { answerMentorAI } from "../../services/ai/mentorAI.service.js";
-import { calculateCareerScore, calculateEmployabilityScore } from "../../shared/algorithms/weightedScoring.algorithm.js";
+
+import {
+  calculateCareerScore,
+  calculateEmployabilityScore,
+} from "../../shared/algorithms/weightedScoring.algorithm.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
 const userWhere = (req) => ({ userId: req.prismaUserId });
-const normalizePlacementStatus = (status = "APPLIED") => String(status).toUpperCase().replaceAll(" ", "_");
+const normalizePlacementStatus = (status = "APPLIED") =>
+  String(status).toUpperCase().replaceAll(" ", "_");
 
 const assertOwned = async (model, id, userId, include) => {
   const record = await prisma[model].findFirst({
@@ -43,7 +38,7 @@ export const createCareerProfile = asyncHandler(async (req, res) => {
       experience: z.string().optional(),
       interests: z.array(z.string()).default([]),
     }),
-    req.body
+    req.body,
   );
   const profile = await prisma.careerProfile.upsert({
     where: { userId: req.prismaUserId },
@@ -54,21 +49,54 @@ export const createCareerProfile = asyncHandler(async (req, res) => {
 });
 
 export const getCareerProfile = asyncHandler(async (req, res) => {
-  const profile = await prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } });
+  const profile = await prisma.careerProfile.findUnique({
+    where: { userId: req.prismaUserId },
+  });
   return successResponse(res, "Career profile fetched", profile);
 });
 
 export const updateCareerProfile = asyncHandler(async (req, res) => {
-  const profile = await prisma.careerProfile.update({
+  const body = parse(
+    z
+      .object({
+        education: z.string().max(10000).optional(),
+        techStack: z.array(z.string().max(100)).max(100).optional(),
+        projects: z.array(z.string().max(2000)).max(100).optional(),
+        experience: z.string().max(20000).optional(),
+        interests: z.array(z.string().max(200)).max(100).optional(),
+      })
+      .strict(),
+    req.body,
+  );
+  const profile = await prisma.careerProfile.upsert({
     where: { userId: req.prismaUserId },
-    data: req.body,
+    update: body,
+    create: {
+      ...body,
+      userId: req.prismaUserId,
+      techStack: body.techStack || [],
+      projects: body.projects || [],
+      interests: body.interests || [],
+    },
   });
   return successResponse(res, "Career profile updated", profile);
 });
 
 export const analyzeCareerProfile = asyncHandler(async (req, res) => {
-  const profile = await prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } });
-  const sourceProfile = profile || req.body;
+  const profile = await prisma.careerProfile.findUnique({
+    where: { userId: req.prismaUserId },
+  });
+  const body = z
+    .object({
+      education: z.string().max(10000).optional(),
+      techStack: z.array(z.string().max(100)).max(100).optional(),
+      projects: z.array(z.string().max(2000)).max(100).optional(),
+      experience: z.string().max(20000).optional(),
+      interests: z.array(z.string().max(200)).max(100).optional(),
+    })
+    .strict()
+    .parse(req.body);
+  const sourceProfile = profile || body;
   const algorithmAnalysis = {
     careerScore: calculateCareerScore(sourceProfile),
     employabilityScore: calculateEmployabilityScore(sourceProfile),
@@ -79,29 +107,42 @@ export const analyzeCareerProfile = asyncHandler(async (req, res) => {
     featureName: "CAREER_PROFILE_ANALYZE",
     credits: CREDIT_COSTS.CAREER_PROFILE_ANALYZE,
     tokensUsed: ai.tokensUsed,
+    provider: ai.provider,
+    model: ai.model,
+    requestId: req.id,
+    latencyMs: ai.latencyMs,
+    estimatedCostUsd: ai.estimatedCostUsd,
   });
   const updated = await prisma.careerProfile.upsert({
     where: { userId: req.prismaUserId },
     update: {
+      ...(!profile ? body : {}),
       careerScore: ai.data.careerScore ?? algorithmAnalysis.careerScore,
       strengthScore: ai.data.strengthScore,
       weaknessAnalysis: ai.data.weaknessAnalysis,
-      employabilityScore: ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
+      employabilityScore:
+        ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
       readinessScore: ai.data.readinessScore,
       analysis: { aiAnalysis: ai.data, algorithmAnalysis },
     },
     create: {
       userId: req.prismaUserId,
-      techStack: [],
-      projects: [],
-      interests: [],
+      techStack: body.techStack || [],
+      projects: body.projects || [],
+      interests: body.interests || [],
+      education: body.education,
+      experience: body.experience,
       careerScore: ai.data.careerScore ?? algorithmAnalysis.careerScore,
       strengthScore: ai.data.strengthScore,
       weaknessAnalysis: ai.data.weaknessAnalysis,
-      employabilityScore: ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
+      employabilityScore:
+        ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
       readinessScore: ai.data.readinessScore,
       analysis: { aiAnalysis: ai.data, algorithmAnalysis },
     },
   });
-  return successResponse(res, "Career profile analyzed", { ...updated, algorithmAnalysis });
+  return successResponse(res, "Career profile analyzed", {
+    ...updated,
+    algorithmAnalysis,
+  });
 });

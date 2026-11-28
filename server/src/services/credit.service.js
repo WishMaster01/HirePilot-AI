@@ -1,6 +1,7 @@
 import prisma from "../config/prisma.js";
 
 export const CREDIT_COSTS = {
+  INTERVIEW_QUESTIONS: 5,
   CAREER_PROFILE_ANALYZE: 3,
   RESUME_ANALYZE: 2,
   RESUME_ATS_CHECK: 2,
@@ -20,41 +21,77 @@ export const CREDIT_COSTS = {
   MENTOR_CHAT: 1,
 };
 
-export const consumeCredits = async ({ userId, featureName, credits, tokensUsed, metadata }) => {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-
-  if (!user || user.credits < credits) {
-    await prisma.aICreditUsage.create({
-      data: {
-        userId,
-        featureName,
-        creditsConsumed: credits,
-        tokensUsed,
-        status: "BLOCKED",
-        metadata,
-      },
+export const consumeCreditsWithClient = async (
+  client,
+  {
+    userId,
+    featureName,
+    credits,
+    tokensUsed,
+    estimatedCostUsd,
+    provider,
+    model,
+    requestId,
+    latencyMs,
+    metadata,
+  },
+) => {
+  const amount = Number(credits);
+  if (!Number.isInteger(amount) || amount <= 0)
+    throw Object.assign(new Error("Credit amount must be a positive integer"), {
+      statusCode: 400,
     });
-    const error = new Error("Insufficient AI credits");
-    error.statusCode = 402;
-    throw error;
-  }
-
-  const [updatedUser, usage] = await prisma.$transaction([
-    prisma.user.update({
-      where: { id: userId },
-      data: { credits: { decrement: credits } },
-    }),
-    prisma.aICreditUsage.create({
+  const result = await client.$transaction(async (tx) => {
+    const debit = await tx.user.updateMany({
+      where: { id: userId, isActive: true, credits: { gte: amount } },
+      data: { credits: { decrement: amount } },
+    });
+    if (debit.count !== 1) {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+      if (user)
+        await tx.aICreditUsage.create({
+          data: {
+            userId,
+            featureName,
+            creditsConsumed: amount,
+            tokensUsed,
+            estimatedCostUsd,
+            provider,
+            model,
+            requestId,
+            latencyMs,
+            status: "BLOCKED",
+            metadata,
+          },
+        });
+      return { blocked: true };
+    }
+    const updatedUser = await tx.user.findUnique({ where: { id: userId } });
+    const usage = await tx.aICreditUsage.create({
       data: {
         userId,
         featureName,
-        creditsConsumed: credits,
+        creditsConsumed: amount,
         tokensUsed,
+        estimatedCostUsd,
+        provider,
+        model,
+        requestId,
+        latencyMs,
         status: "SUCCESS",
         metadata,
       },
-    }),
-  ]);
-
-  return { updatedUser, usage };
+    });
+    return { updatedUser, usage };
+  });
+  if (result.blocked)
+    throw Object.assign(new Error("Insufficient AI credits"), {
+      statusCode: 402,
+    });
+  return result;
 };
+
+export const consumeCredits = (args) => consumeCreditsWithClient(prisma, args);

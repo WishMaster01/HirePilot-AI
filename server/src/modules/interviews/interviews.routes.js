@@ -9,6 +9,7 @@ import {
   createInterviewAnswer,
   createInterviewFeedback,
   createInterviewQuestions,
+  createCompanySpecificInterview,
   deleteInterview,
   finishInterview,
   generateQuestion,
@@ -24,12 +25,12 @@ const interviewRouter = express.Router();
 const protectedRoute = [isAuth, attachPrismaUser];
 const aiRoute = [isAuth, attachPrismaUser, aiLimiter];
 
-interviewRouter.post("/interview/resume", isAuth, upload.single("resume"), analyzeResume);
-interviewRouter.post("/interview/generate-questions", isAuth, generateQuestion);
-interviewRouter.post("/interview/submit-answer", isAuth, submitAnswer);
-interviewRouter.post("/interview/finish", isAuth, finishInterview);
-interviewRouter.get("/interview/get-interview", isAuth, getMyInterviews);
-interviewRouter.get("/interview/report/:id", isAuth, getInterviewReport);
+interviewRouter.post("/interview/resume", aiRoute, upload.single("resume"), analyzeResume);
+interviewRouter.post("/interview/generate-questions", aiRoute, generateQuestion);
+interviewRouter.post("/interview/submit-answer", aiRoute, submitAnswer);
+interviewRouter.post("/interview/finish", protectedRoute, finishInterview);
+interviewRouter.get("/interview/get-interview", protectedRoute, getMyInterviews);
+interviewRouter.get("/interview/report/:id", protectedRoute, getInterviewReport);
 
 interviewRouter.post("/interviews", protectedRoute, createInterview);
 interviewRouter.get("/interviews", protectedRoute, listInterviews);
@@ -37,6 +38,7 @@ interviewRouter.get("/interviews/:id", protectedRoute, getInterview);
 interviewRouter.patch("/interviews/:id", protectedRoute, updateInterview);
 interviewRouter.delete("/interviews/:id", protectedRoute, deleteInterview);
 interviewRouter.post("/interviews/:id/questions", aiRoute, createInterviewQuestions);
+interviewRouter.post("/interviews/company-specific", aiRoute, createCompanySpecificInterview);
 interviewRouter.post("/interviews/:id/answers", protectedRoute, createInterviewAnswer);
 interviewRouter.post("/interviews/:id/feedback", aiRoute, createInterviewFeedback);
 

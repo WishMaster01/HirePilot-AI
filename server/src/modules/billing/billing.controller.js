@@ -7,52 +7,9 @@ import {
   getRazorpayConfig,
   verifyRazorpayPaymentSignature,
 } from "../../services/razorpay.service.js";
+import { getPlanConfig, orderRequestSchema } from "./plans.js";
 
 const userWhere = (req) => ({ userId: req.prismaUserId });
-
-const PLAN_CONFIG = {
-  basic: {
-    plan: "BASIC",
-    amount: 900,
-    currency: "USD",
-    credits: 150,
-    monthlyCreditLimit: 150,
-    interviewLimit: 5,
-    resumeAnalysisLimit: 5,
-    roadmapLimit: 2,
-  },
-  pro: {
-    plan: "PRO",
-    amount: 2900,
-    currency: "USD",
-    credits: 650,
-    monthlyCreditLimit: 650,
-    interviewLimit: 25,
-    resumeAnalysisLimit: 25,
-    roadmapLimit: 10,
-    videoAnalysisEnabled: true,
-    projectAnalyzerEnabled: true,
-  },
-  premium: {
-    plan: "PREMIUM",
-    amount: 5900,
-    currency: "USD",
-    credits: 1500,
-    monthlyCreditLimit: 1500,
-    interviewLimit: 100,
-    resumeAnalysisLimit: 100,
-    roadmapLimit: 25,
-    videoAnalysisEnabled: true,
-    projectAnalyzerEnabled: true,
-  },
-};
-
-const orderSchema = z.object({
-  plan: z.string().optional(),
-  planId: z.string().optional(),
-  credits: z.coerce.number().int().positive().optional(),
-  amount: z.coerce.number().positive().optional(),
-});
 
 const verificationSchema = z.object({
   razorpay_order_id: z.string().min(1),
@@ -60,26 +17,19 @@ const verificationSchema = z.object({
   razorpay_signature: z.string().min(1),
 });
 
-const resolvePlan = (payload) => {
-  const planId = String(payload.plan || payload.planId || "basic").toLowerCase();
-  const config = PLAN_CONFIG[planId];
-
-  if (!config) {
-    const error = new Error("Invalid Razorpay plan.");
-    error.statusCode = 400;
-    throw error;
-  }
-
-  return { planId, config };
-};
-
 const getRazorpayErrorMessage = (error) =>
-  error.response?.data?.error?.description || error.response?.data?.message || error.message || "Razorpay request failed.";
+  error.response?.data?.error?.description ||
+  error.response?.data?.message ||
+  error.message ||
+  "Razorpay request failed.";
 
 const createRazorpayOrder = async ({ req, payload }) => {
   const { keyId } = getRazorpayConfig();
-  const { planId, config } = resolvePlan(payload);
-  const user = req.prismaUser || await prisma.user.findUnique({ where: { id: req.userId } });
+  const planId = payload.planId;
+  const config = getPlanConfig(planId);
+  const user =
+    req.prismaUser ||
+    (await prisma.user.findUnique({ where: { id: req.userId } }));
 
   if (!user) {
     const error = new Error("User not found.");
@@ -87,8 +37,8 @@ const createRazorpayOrder = async ({ req, payload }) => {
     throw error;
   }
 
-  const amount = Math.round(payload.amount ? payload.amount * 100 : config.amount);
-  const credits = payload.credits || config.credits;
+  const amount = config.amount;
+  const credits = config.credits;
   const currency = config.currency;
   let payment;
 
@@ -122,7 +72,7 @@ const createRazorpayOrder = async ({ req, payload }) => {
       where: { id: payment.id },
       data: {
         providerId: order.id,
-        metadata: { source: "checkout", order, planId, credits },
+        metadata: { source: "checkout", planId, credits },
       },
     });
 
@@ -143,19 +93,32 @@ const createRazorpayOrder = async ({ req, payload }) => {
         where: { id: payment.id },
         data: {
           status: "FAILED",
-          metadata: { source: "checkout", planId, error: getRazorpayErrorMessage(error) },
+          metadata: {
+            source: "checkout",
+            planId,
+            error: getRazorpayErrorMessage(error),
+          },
         },
       });
     }
 
-    const wrappedError = new Error(`Razorpay order creation failed: ${getRazorpayErrorMessage(error)}`);
+    const wrappedError = new Error(
+      `Razorpay order creation failed: ${getRazorpayErrorMessage(error)}`,
+    );
     wrappedError.statusCode = error.response?.status || 502;
     throw wrappedError;
   }
 };
 
-const activatePaidOrder = async ({ orderId, paymentId, signature, verifiedBy = "client" }) => {
-  const payment = await prisma.payment.findFirst({ where: { providerId: orderId, provider: "razorpay" } });
+const activatePaidOrder = async ({
+  orderId,
+  paymentId,
+  signature,
+  verifiedBy = "client",
+}) => {
+  const payment = await prisma.payment.findFirst({
+    where: { providerId: orderId, provider: "razorpay" },
+  });
 
   if (!payment) {
     const error = new Error("Payment order not found.");
@@ -164,11 +127,22 @@ const activatePaidOrder = async ({ orderId, paymentId, signature, verifiedBy = "
   }
 
   if (payment.status === "PAID") {
-    return payment;
+    if (payment.providerPaymentId === paymentId || verifiedBy === "webhook")
+      return payment;
+    throw Object.assign(
+      new Error("This order was already settled with another payment."),
+      { statusCode: 409 },
+    );
+  }
+
+  if (payment.status !== "CREATED") {
+    const error = new Error("Payment order is not awaiting verification.");
+    error.statusCode = 409;
+    throw error;
   }
 
   const planId = payment.plan;
-  const config = PLAN_CONFIG[planId];
+  const config = getPlanConfig(planId);
 
   if (!config) {
     const error = new Error("Invalid payment plan.");
@@ -176,16 +150,13 @@ const activatePaidOrder = async ({ orderId, paymentId, signature, verifiedBy = "
     throw error;
   }
 
-  const credits = payment.credits || config.credits;
-  const [, updatedPayment] = await prisma.$transaction([
-    prisma.user.update({
-      where: { id: payment.userId },
-      data: { credits: { increment: credits } },
-    }),
-    prisma.payment.update({
-      where: { id: payment.id },
+  const credits = config.credits;
+  const updatedPayment = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.payment.updateMany({
+      where: { id: payment.id, status: "CREATED" },
       data: {
         status: "PAID",
+        providerPaymentId: paymentId,
         metadata: {
           ...(payment.metadata || {}),
           razorpayPaymentId: paymentId,
@@ -193,8 +164,27 @@ const activatePaidOrder = async ({ orderId, paymentId, signature, verifiedBy = "
           verifiedBy,
         },
       },
-    }),
-    prisma.subscription.create({
+    });
+    if (!claimed.count) {
+      const settledPayment = await tx.payment.findUnique({
+        where: { id: payment.id },
+      });
+      if (
+        settledPayment?.status === "PAID" &&
+        (settledPayment.providerPaymentId === paymentId ||
+          verifiedBy === "webhook")
+      )
+        return settledPayment;
+      throw Object.assign(
+        new Error("This order was already settled with another payment."),
+        { statusCode: 409 },
+      );
+    }
+    await tx.user.update({
+      where: { id: payment.userId },
+      data: { credits: { increment: credits } },
+    });
+    await tx.subscription.create({
       data: {
         userId: payment.userId,
         plan: config.plan,
@@ -206,14 +196,15 @@ const activatePaidOrder = async ({ orderId, paymentId, signature, verifiedBy = "
         videoAnalysisEnabled: config.videoAnalysisEnabled || false,
         projectAnalyzerEnabled: config.projectAnalyzerEnabled || false,
       },
-    }),
-  ]);
+    });
+    return tx.payment.findUnique({ where: { id: payment.id } });
+  });
 
   return updatedPayment;
 };
 
 export const createOrder = asyncHandler(async (req, res) => {
-  const payload = orderSchema.parse(req.body);
+  const payload = orderRequestSchema.parse(req.body);
   const order = await createRazorpayOrder({ req, payload });
   return successResponse(res, "Razorpay order created", order, 201);
 });
@@ -227,12 +218,31 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     signature: payload.razorpay_signature,
   });
 
+  const ownedOrder = await prisma.payment.findFirst({
+    where: {
+      providerId: payload.razorpay_order_id,
+      provider: "razorpay",
+      userId: req.prismaUserId,
+    },
+  });
+  if (!ownedOrder)
+    return res
+      .status(404)
+      .json({
+        success: false,
+        error: { code: "NOT_FOUND", message: "Payment order not found." },
+      });
+
   if (!isValid) {
-    await prisma.payment.updateMany({
-      where: { providerId: payload.razorpay_order_id, provider: "razorpay" },
-      data: { status: "FAILED", metadata: { source: "checkout", verificationError: "Invalid Razorpay signature" } },
-    });
-    return res.status(400).json({ message: "Invalid Razorpay payment signature." });
+    return res
+      .status(400)
+      .json({
+        success: false,
+        error: {
+          code: "PAYMENT_SIGNATURE_INVALID",
+          message: "Invalid Razorpay payment signature.",
+        },
+      });
   }
 
   await activatePaidOrder({
@@ -241,7 +251,20 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     signature: payload.razorpay_signature,
   });
 
-  const user = await prisma.user.findUnique({ where: { id: req.userId } });
+  const user = await prisma.user.findUnique({
+    where: { id: req.prismaUserId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      credits: true,
+      isActive: true,
+      lastLoginAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
 
   return res.json({
     success: true,
@@ -250,6 +273,108 @@ export const verifyPayment = asyncHandler(async (req, res) => {
   });
 });
 
-export const getMySubscription = asyncHandler(async (req, res) => successResponse(res, "Subscription fetched", await prisma.subscription.findFirst({ where: userWhere(req), orderBy: { createdAt: "desc" } })));
+export const getMySubscription = asyncHandler(async (req, res) =>
+  successResponse(
+    res,
+    "Subscription fetched",
+    await prisma.subscription.findFirst({
+      where: userWhere(req),
+      orderBy: { createdAt: "desc" },
+    }),
+  ),
+);
 
-export const getCreditUsage = asyncHandler(async (req, res) => successResponse(res, "Credit usage fetched", await prisma.aICreditUsage.findMany({ where: userWhere(req), orderBy: { createdAt: "desc" } })));
+export const getCreditUsage = asyncHandler(async (req, res) =>
+  successResponse(
+    res,
+    "Credit usage fetched",
+    await prisma.aICreditUsage.findMany({
+      where: userWhere(req),
+      orderBy: { createdAt: "desc" },
+    }),
+  ),
+);
+
+export const razorpayWebhook = asyncHandler(async (req, res) => {
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret || !Buffer.isBuffer(req.body))
+    return res
+      .status(503)
+      .json({
+        success: false,
+        error: {
+          code: "WEBHOOK_UNAVAILABLE",
+          message: "Webhook is not configured.",
+        },
+      });
+  const crypto = await import("node:crypto");
+  const signature = req.get("x-razorpay-signature") || "";
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(req.body)
+    .digest();
+  const supplied = Buffer.from(signature, "hex");
+  if (
+    expected.length !== supplied.length ||
+    !crypto.timingSafeEqual(expected, supplied)
+  )
+    return res
+      .status(400)
+      .json({
+        success: false,
+        error: {
+          code: "WEBHOOK_SIGNATURE_INVALID",
+          message: "Invalid webhook signature.",
+        },
+      });
+  let event;
+  try {
+    event = JSON.parse(req.body.toString("utf8"));
+  } catch {
+    return res
+      .status(400)
+      .json({
+        success: false,
+        error: {
+          code: "WEBHOOK_PAYLOAD_INVALID",
+          message: "Invalid webhook payload.",
+        },
+      });
+  }
+  if (event.event === "payment.captured") {
+    const entity = event.payload?.payment?.entity;
+    if (!entity?.order_id || !entity?.id)
+      return res
+        .status(400)
+        .json({
+          success: false,
+          error: {
+            code: "WEBHOOK_PAYLOAD_INVALID",
+            message: "Payment details are missing.",
+          },
+        });
+    const payment = await prisma.payment.findFirst({
+      where: { provider: "razorpay", providerId: entity.order_id },
+    });
+    if (
+      !payment ||
+      payment.amount !== entity.amount ||
+      payment.currency !== entity.currency
+    )
+      return res
+        .status(400)
+        .json({
+          success: false,
+          error: {
+            code: "PAYMENT_MISMATCH",
+            message: "Payment does not match the order.",
+          },
+        });
+    await activatePaidOrder({
+      orderId: entity.order_id,
+      paymentId: entity.id,
+      verifiedBy: "webhook",
+    });
+  }
+  return res.status(200).json({ success: true });
+});

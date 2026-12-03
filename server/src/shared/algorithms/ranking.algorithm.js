@@ -14,16 +14,25 @@ export const rankRecommendedRoles = (profile = {}, roleDatabase = []) => {
 };
 
 export const calculateJobMatchScore = (userProfile = {}, job = {}) => {
-  const skillMatch = calculateSkillOverlap(userProfile.skills || userProfile.techStack || [], job.skills || job.requiredSkills || []).score;
-  const experienceMatch = job.experience && userProfile.experience ? calculateCosineSimilarity(userProfile.experience, job.experience) : 50;
-  const projectMatch = calculateCosineSimilarity((userProfile.projects || []).join(" "), `${job.description || ""} ${(job.skills || []).join(" ")}`);
-  const locationMatch = !job.location || !userProfile.location || job.location === userProfile.location ? 100 : 40;
-  const preferenceMatch = calculateCosineSimilarity((userProfile.interests || []).join(" "), `${job.role || ""} ${job.jobType || ""}`);
-  return Math.round(skillMatch * 0.4 + experienceMatch * 0.2 + projectMatch * 0.2 + locationMatch * 0.1 + preferenceMatch * 0.1);
+  const userSkills = userProfile.skills || userProfile.techStack || [];
+  const requiredSkills = job.skills || job.requiredSkills || [];
+  const overlap = calculateSkillOverlap(userSkills, requiredSkills);
+  const roleText = job.role || job.title || "";
+  const components = {
+    skillMatch: userSkills.length && requiredSkills.length ? overlap.score : null,
+    experienceMatch: job.experience && userProfile.experience ? calculateCosineSimilarity(userProfile.experience, job.experience) : null,
+    projectMatch: (userProfile.projects || []).length && job.description ? calculateCosineSimilarity((userProfile.projects || []).join(" "), job.description) : null,
+    roleMatch: (userProfile.interests || []).length && roleText ? calculateCosineSimilarity((userProfile.interests || []).join(" "), roleText) : null,
+  };
+  const weights = { skillMatch: 0.5, experienceMatch: 0.2, projectMatch: 0.2, roleMatch: 0.1 };
+  const available = Object.entries(components).filter(([, score]) => score !== null);
+  const denominator = available.reduce((sum, [key]) => sum + weights[key], 0);
+  const matchScore = denominator ? Math.round(available.reduce((sum, [key, score]) => sum + score * weights[key], 0) / denominator) : null;
+  return { matchScore, components, matchedSkills: overlap.matchedSkills, missingSkills: userSkills.length ? overlap.missingSkills : [], source: "ALGORITHMIC" };
 };
 
 export const rankJobsForUser = (userProfile = {}, jobs = []) =>
-  (Array.isArray(jobs) ? jobs : []).map((job) => ({ ...job, matchScore: calculateJobMatchScore(userProfile, job) })).sort((a, b) => b.matchScore - a.matchScore);
+  (Array.isArray(jobs) ? jobs : []).map((job) => ({ ...job, ...calculateJobMatchScore(userProfile, job) })).sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));
 
 export const rankRelevantUserContext = (userMessage = "", contextItems = []) =>
   (Array.isArray(contextItems) ? contextItems : [])

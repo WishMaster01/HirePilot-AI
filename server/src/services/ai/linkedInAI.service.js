@@ -1,11 +1,11 @@
 import { callAIJson } from "./baseAI.service.js";
 import { buildLinkedInAnalysisPrompt } from "../../ai/prompts/linkedin.prompt.js";
 
-export const analyzeLinkedInAI = async ({ profileUrl, profileText }) => {
+export const analyzeLinkedInAI = async ({ profileUrl, profileText, targetRoleKeywords = [] }) => {
   const result = await callAIJson({
     prompt: buildLinkedInAnalysisPrompt(
       profileText || profileUrl,
-      "target role",
+      targetRoleKeywords.length ? targetRoleKeywords.join(", ") : "target role",
     ),
     schemaName: "linkedInAnalysis",
   });

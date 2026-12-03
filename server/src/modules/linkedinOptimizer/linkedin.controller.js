@@ -40,15 +40,21 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
     })
     .strict()
     .parse(req.body);
-  const ai = await analyzeLinkedInAI(body);
-  const profileText = [body.headline, body.about, body.profileText]
+  if (![body.headline, body.about, body.profileText].some((value) => value?.trim())) throw Object.assign(new Error("Provide your headline, about section, or profile text. A profile URL is not fetched."), { statusCode: 400 });
+  const [careerProfile, skills, resume] = await Promise.all([
+    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
+    prisma.userSkill.findMany({ where: { userId: req.prismaUserId }, select: { name: true } }),
+    prisma.resume.findFirst({ where: { userId: req.prismaUserId }, orderBy: { updatedAt: "desc" }, select: { content: true } }),
+  ]);
+  const linkedinText = [body.headline, body.about, body.profileText]
     .filter(Boolean)
     .join(" ");
-  const keywords =
-    body.keywords || body.targetRoleKeywords || ai.data.keywords || [];
+  const profileText = [linkedinText, resume?.content].filter(Boolean).join(" ");
+  const keywords = [...new Set([...(body.keywords || body.targetRoleKeywords || careerProfile?.interests || []), ...skills.map((item) => item.name)])];
+  const ai = await analyzeLinkedInAI({ ...body, profileText: profileText.slice(0, 30000), targetRoleKeywords: careerProfile?.interests || body.targetRoleKeywords || [] });
   const algorithmAnalysis = {
-    linkedInScore: calculateLinkedInScore(profileText, keywords),
-    missingKeywords: findMissingLinkedInKeywords(profileText, keywords),
+    linkedInScore: calculateLinkedInScore(linkedinText, keywords),
+    missingKeywords: findMissingLinkedInKeywords(linkedinText, keywords),
   };
   await consumeCredits({
     userId: req.prismaUserId,
@@ -66,9 +72,8 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
       userId: req.prismaUserId,
       profileUrl: body.profileUrl,
       ...ai.data,
-      recruiterVisibilityScore:
-        ai.data.recruiterVisibilityScore ?? algorithmAnalysis.linkedInScore,
-      suggestions: { ...(ai.data.suggestions || {}), algorithmAnalysis },
+      recruiterVisibilityScore: algorithmAnalysis.linkedInScore,
+      suggestions: { ...(ai.data.suggestions || {}), algorithmAnalysis, aiGeneratedReview: ai.data },
     },
   });
   return successResponse(

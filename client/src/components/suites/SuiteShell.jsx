@@ -4,7 +4,15 @@ import { BsArrowLeft, BsArrowRight } from "react-icons/bs";
 import { suiteCatalog } from "../../data/suiteCatalog";
 
 const liveRoutes = {
+  "career-intelligence": "/career-intelligence",
+  "resume-intelligence": "/resume-ai",
+  "job-placement": "/job-matching",
   "interview-preparation": "/mock-interview",
+  "coding-dsa": "/dsa-coach",
+  "portfolio-branding": "/project-analyzer",
+  "ai-mentor": "/mentor-chat",
+  community: "/community",
+  gamification: "/gamification",
   "billing-subscription": "/pricing",
   administration: "/admin",
 };

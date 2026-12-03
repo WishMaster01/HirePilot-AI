@@ -118,10 +118,10 @@ const outputSchemas = {
     })
     .passthrough(),
   resumeExtraction: z.object({
-    role: z.string().min(1).max(160),
-    experience: z.string().max(100),
-    projects: z.array(z.string().max(500)).max(30),
-    skills: z.array(z.string().max(100)).max(100),
+    role: z.string().max(160).optional(),
+    experience: z.string().max(100).optional(),
+    projects: z.array(z.string().max(500)).max(30).default([]),
+    skills: z.array(z.string().max(100)).max(100).default([]),
   }),
   interviewFeedback: z
     .object({

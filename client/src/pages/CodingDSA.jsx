@@ -1,2 +1,2 @@
-import SuiteShell from '../components/suites/SuiteShell'
-export default function CodingDSA() { return <SuiteShell suiteKey='coding-dsa' /> }
+import CareerWorkspace from "./CareerWorkspace";
+export default function WorkspacePage() { return <CareerWorkspace workspace="dsa" />; }

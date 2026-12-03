@@ -99,6 +99,9 @@ export const createCodingSubmission = asyncHandler(async (req, res) => {
       problemId: z.string().optional(),
       code: z.string().min(1).max(100000),
       language: z.string().trim().min(1).max(40).default("javascript"),
+      topic: z.string().trim().max(120).optional(),
+      timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
+      mistakes: z.array(z.string().trim().max(500)).max(50).default([]),
     })
     .strict()
     .parse(req.body);

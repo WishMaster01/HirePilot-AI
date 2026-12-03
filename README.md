@@ -56,20 +56,20 @@ The platform combines:
 
 ## Product Suites
 
-| Suite | Capabilities |
-|---|---|
-| 🧭 Career Intelligence | Career profiles, career DNA scoring, skill-gap analysis, employability scoring, recommended roles |
-| 📄 Resume Intelligence | Resume builder, uploads, ATS scoring, rewriting, keyword optimization, gap analysis |
-| 💼 Job & Placement | Job matching, placement tracking, company preparation, application management |
-| 🎙️ Interview Preparation | AI mock interviews, HR and technical interviews, behavioral practice, video analysis |
-| 💻 Coding & DSA | DSA assessments, coding challenges, AI code review, complexity and weak-topic analysis |
-| 🌐 Portfolio Branding | GitHub project analysis, LinkedIn optimization, portfolio recommendations |
-| 🤖 AI Mentor | Career chatbot, roadmap generation, learning plans and daily recommendations |
-| 👥 Community | Discussions, peer interviews, experiences, comments and reactions |
-| 🏆 Gamification | XP, badges, streaks, achievements, levels and leaderboards |
-| 💳 Billing | Plans, AI credits, Razorpay payments and usage history |
-| ✅ Productivity | Daily goals, notifications, reminders, deadlines and reports |
-| 🛡️ Administration | User management, analytics, reports, moderation and system health |
+| Suite                    | Capabilities                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| 🧭 Career Intelligence   | Career profiles, career DNA scoring, skill-gap analysis, employability scoring, recommended roles |
+| 📄 Resume Intelligence   | Resume builder, uploads, ATS scoring, rewriting, keyword optimization, gap analysis               |
+| 💼 Job & Placement       | Job matching, placement tracking, company preparation, application management                     |
+| 🎙️ Interview Preparation | AI mock interviews, HR and technical interviews, behavioral practice, video analysis              |
+| 💻 Coding & DSA          | DSA assessments, coding challenges, AI code review, complexity and weak-topic analysis            |
+| 🌐 Portfolio Branding    | GitHub project analysis, LinkedIn optimization, portfolio recommendations                         |
+| 🤖 AI Mentor             | Career chatbot, roadmap generation, learning plans and daily recommendations                      |
+| 👥 Community             | Discussions, peer interviews, experiences, comments and reactions                                 |
+| 🏆 Gamification          | XP, badges, streaks, achievements, levels and leaderboards                                        |
+| 💳 Billing               | Plans, AI credits, Razorpay payments and usage history                                            |
+| ✅ Productivity          | Daily goals, notifications, reminders, deadlines and reports                                      |
+| 🛡️ Administration        | User management, analytics, reports, moderation and system health                                 |
 
 ---
 
@@ -365,10 +365,10 @@ npm run dev
 
 Default addresses:
 
-| Service | URL |
-|---|---|
-| Frontend | `http://localhost:5173` |
-| Backend API | `http://localhost:8000` |
+| Service       | URL                         |
+| ------------- | --------------------------- |
+| Frontend      | `http://localhost:5173`     |
+| Backend API   | `http://localhost:8000`     |
 | API base path | `http://localhost:8000/api` |
 
 ---
@@ -377,26 +377,26 @@ Default addresses:
 
 All application endpoints are exposed under `/api`.
 
-| Domain | Example endpoints |
-|---|---|
+| Domain         | Example endpoints                                           |
+| -------------- | ----------------------------------------------------------- |
 | Authentication | `/api/auth/google`, `/api/auth/login`, `/api/auth/register` |
-| Users | `/api/users/me`, `/api/users/profile` |
-| Career | `/api/career-profile`, `/api/career-profile/analyze` |
-| Resumes | `/api/resumes`, `/api/resumes/:id/analyze` |
-| Jobs | `/api/job-matches/analyze`, `/api/job-matches` |
-| Interviews | `/api/interviews`, `/api/interviews/:id/feedback` |
-| Video analysis | `/api/video-analysis` |
-| Roadmaps | `/api/roadmaps/generate`, `/api/roadmaps/:id/progress` |
-| DSA | `/api/dsa/problems`, `/api/dsa/assessment` |
-| Projects | `/api/projects/analyze` |
-| LinkedIn | `/api/linkedin/analyze` |
-| Placements | `/api/placements`, `/api/placements/report` |
-| Mentor | `/api/mentor/chat`, `/api/mentor/sessions` |
-| Community | `/api/community/posts` |
-| Gamification | `/api/gamification/stats` |
-| Notifications | `/api/notifications` |
-| Billing | `/api/payment/order`, `/api/payment/verify` |
-| Administration | `/api/admin/users`, `/api/admin/analytics` |
+| Users          | `/api/users/me`, `/api/users/profile`                       |
+| Career         | `/api/career-profile`, `/api/career-profile/analyze`        |
+| Resumes        | `/api/resumes`, `/api/resumes/:id/analyze`                  |
+| Jobs           | `/api/job-matches/analyze`, `/api/job-matches`              |
+| Interviews     | `/api/interviews`, `/api/interviews/:id/feedback`           |
+| Video analysis | `/api/video-analysis`                                       |
+| Roadmaps       | `/api/roadmaps/generate`, `/api/roadmaps/:id/progress`      |
+| DSA            | `/api/dsa/problems`, `/api/dsa/assessment`                  |
+| Projects       | `/api/projects/analyze`                                     |
+| LinkedIn       | `/api/linkedin/analyze`                                     |
+| Placements     | `/api/placements`, `/api/placements/report`                 |
+| Mentor         | `/api/mentor/chat`, `/api/mentor/sessions`                  |
+| Community      | `/api/community/posts`                                      |
+| Gamification   | `/api/gamification/stats`                                   |
+| Notifications  | `/api/notifications`                                        |
+| Billing        | `/api/payment/order`, `/api/payment/verify`                 |
+| Administration | `/api/admin/users`, `/api/admin/analytics`                  |
 
 ### API Response Principles
 
@@ -433,9 +433,9 @@ axios.create({
 
 ### Authorization Levels
 
-| Role | Access |
-|---|---|
-| `USER` | Personal suites, interviews, analytics and account data |
+| Role    | Access                                                      |
+| ------- | ----------------------------------------------------------- |
+| `USER`  | Personal suites, interviews, analytics and account data     |
 | `ADMIN` | User management, platform analytics, reports and moderation |
 
 ---
@@ -650,24 +650,24 @@ Implemented security controls include:
 
 ### Client
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Start Vite development server |
-| `npm run build` | Create a production bundle |
-| `npm run lint` | Run ESLint |
+| Command           | Purpose                       |
+| ----------------- | ----------------------------- |
+| `npm run dev`     | Start Vite development server |
+| `npm run build`   | Create a production bundle    |
+| `npm run lint`    | Run ESLint                    |
 | `npm run preview` | Preview the production bundle |
 
 ### Server
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Start the server with Nodemon |
-| `npm run start` | Start the production server |
-| `npm run build` | Generate the Prisma client |
-| `npm run lint` | Validate server entry syntax |
-| `npm run prisma:generate` | Generate Prisma client |
-| `npm run prisma:migrate` | Create and apply local migrations |
-| `npm run prisma:deploy` | Apply production migrations |
+| Command                   | Purpose                           |
+| ------------------------- | --------------------------------- |
+| `npm run dev`             | Start the server with Nodemon     |
+| `npm run start`           | Start the production server       |
+| `npm run build`           | Generate the Prisma client        |
+| `npm run lint`            | Validate server entry syntax      |
+| `npm run prisma:generate` | Generate Prisma client            |
+| `npm run prisma:migrate`  | Create and apply local migrations |
+| `npm run prisma:deploy`   | Apply production migrations       |
 
 ---
 

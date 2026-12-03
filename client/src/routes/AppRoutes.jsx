@@ -13,7 +13,6 @@ import Dashboard from "../pages/Dashboard";
 import CareerIntelligence from "../pages/CareerIntelligence";
 import ResumeIntelligence from "../pages/ResumeIntelligence";
 import JobPlacement from "../pages/JobPlacement";
-import InterviewPreparation from "../pages/InterviewPreparation";
 import CodingDSA from "../pages/CodingDSA";
 import PortfolioBranding from "../pages/PortfolioBranding";
 import AIMentor from "../pages/AIMentor";
@@ -24,6 +23,7 @@ import Productivity from "../pages/Productivity";
 import AdministrationSuite from "../pages/AdminDashboard";
 import PlatformSettings from "../pages/PlatformSettings";
 import NotFound from "../pages/NotFound";
+import CareerWorkspace from "../pages/CareerWorkspace";
 import PrivateRoute from "./PrivateRoute";
 import AdminRoute from "./AdminRoute";
 
@@ -78,7 +78,7 @@ function AppRoutes() {
         path="/interview-preparation"
         element={
           <PrivateRoute>
-            <InterviewPreparation />
+            <InterviewPage />
           </PrivateRoute>
         }
       />
@@ -182,7 +182,7 @@ function AppRoutes() {
         path="/job-matching"
         element={
           <PrivateRoute>
-            <JobPlacement />
+            <CareerWorkspace workspace="jobs" />
           </PrivateRoute>
         }
       />
@@ -230,7 +230,7 @@ function AppRoutes() {
         path="/roadmap-generator"
         element={
           <PrivateRoute>
-            <AIMentor />
+            <CareerWorkspace workspace="roadmap" />
           </PrivateRoute>
         }
       />
@@ -254,7 +254,7 @@ function AppRoutes() {
         path="/linkedin-optimizer"
         element={
           <PrivateRoute>
-            <PortfolioBranding />
+            <CareerWorkspace workspace="linkedin" />
           </PrivateRoute>
         }
       />

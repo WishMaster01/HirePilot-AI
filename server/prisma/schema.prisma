@@ -49,8 +49,11 @@ enum InterviewStatus {
 
 enum PlacementStatus {
   APPLIED
+  ASSESSMENT
   OA_SCHEDULED
   OA_CLEARED
+  TECHNICAL
+  HR
   INTERVIEW
   OFFER
   REJECTED
@@ -460,6 +463,9 @@ model CodingSubmission {
   problem   CodingProblem? @relation(fields: [problemId], references: [id], onDelete: SetNull)
   code      String
   language  String
+  topic     String?
+  timeSpentSeconds Int?
+  mistakes  String[] @default([])
   score     Int?
   review    Json?
   reviews   CodeReview[]
@@ -803,6 +809,8 @@ model Subscription {
   user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan                   SubscriptionPlan   @default(FREE)
   status                 SubscriptionStatus @default(INACTIVE)
+  stripeCustomerId       String?
+  stripeSubscriptionId   String?            @unique
   monthlyCreditLimit     Int                @default(100)
   interviewLimit         Int                @default(3)
   resumeAnalysisLimit    Int                @default(3)

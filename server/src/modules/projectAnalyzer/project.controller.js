@@ -40,6 +40,8 @@ export const analyzeProject = asyncHandler(async (req, res) => {
       githubUrl: z.string().url().max(500),
       filePaths: z.array(z.string().max(500)).max(2000).optional(),
       fileTree: z.array(z.unknown()).max(2000).optional(),
+      readme: z.string().max(30000).optional(),
+      packageJson: z.record(z.string(), z.unknown()).optional(),
       fileContents: z
         .array(
           z
@@ -54,21 +56,23 @@ export const analyzeProject = asyncHandler(async (req, res) => {
     })
     .strict()
     .parse(req.body);
+  if (!body.readme && !body.packageJson && !body.filePaths?.length && !body.fileTree?.length && !body.fileContents?.length) throw Object.assign(new Error("Provide repository evidence (README, package manifest, file structure, or source files). A URL alone is not fetched or analyzed."), { statusCode: 400 });
   const ai = await analyzeProjectAI(body);
   const filePaths = body.filePaths || traverseProjectTree(body.fileTree || []);
-  const architectureScore = calculateArchitectureScore({ filePaths });
+  const hasFileStructure = Boolean(body.filePaths?.length || body.fileTree?.length);
+  const architectureScore = hasFileStructure ? calculateArchitectureScore({ filePaths }) : null;
   const securityFindings = detectHardcodedSecrets(body.fileContents || []);
   const algorithmAnalysis = {
     filePaths,
     layers: detectProjectLayers(filePaths),
-    missingFiles: detectMissingProjectFiles(filePaths),
+    missingFiles: hasFileStructure ? detectMissingProjectFiles(filePaths) : [],
     architectureScore,
     securityFindings,
-    resumeValueScore: calculateProjectResumeValue({
+    resumeValueScore: hasFileStructure ? calculateProjectResumeValue({
       architectureScore,
       completenessScore: 100 - detectMissingProjectFiles(filePaths).length * 20,
       securityRiskScore: securityFindings.length * 25,
-    }),
+    }) : null,
   };
   await consumeCredits({
     userId: req.prismaUserId,
@@ -86,9 +90,9 @@ export const analyzeProject = asyncHandler(async (req, res) => {
       userId: req.prismaUserId,
       githubUrl: body.githubUrl,
       ...ai.data,
-      projectScore: ai.data.projectScore ?? algorithmAnalysis.architectureScore,
-      resumeValueScore:
-        ai.data.resumeValueScore ?? algorithmAnalysis.resumeValueScore,
+      projectScore: algorithmAnalysis.architectureScore,
+      resumeValueScore: algorithmAnalysis.resumeValueScore,
+      suggestions: { ...(ai.data.suggestions || {}), aiGeneratedReview: ai.data },
       architectureReview: {
         aiAnalysis: ai.data.architectureReview,
         algorithmAnalysis,

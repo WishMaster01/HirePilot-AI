@@ -1,9 +1,9 @@
 import { callAIJson } from "./baseAI.service.js";
 import { buildProjectAnalyzerPrompt } from "../../ai/prompts/projectAnalyzer.prompt.js";
 
-export const analyzeProjectAI = async ({ githubUrl }) => {
+export const analyzeProjectAI = async ({ githubUrl, readme, packageJson, filePaths, fileTree, fileContents }) => {
   const result = await callAIJson({
-    prompt: buildProjectAnalyzerPrompt({ githubUrl }),
+    prompt: `${buildProjectAnalyzerPrompt({ githubUrl, readme, packageJson, fileStructure: filePaths || fileTree, sourceFiles: fileContents })}\nAnalyze only supplied repository evidence. Do not claim code behavior or security findings unsupported by the supplied files. Clearly state uncertainty when evidence is incomplete.`,
     schemaName: "projectAnalyzer",
   });
   const data = result.data;

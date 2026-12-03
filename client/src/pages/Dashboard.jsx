@@ -1,9 +1,15 @@
 import { useNavigate } from "react-router-dom";
 import { BsArrowRight, BsHouseDoor, BsMic, BsStars } from "react-icons/bs";
 import { suiteCatalog } from "../data/suiteCatalog";
+import { useEffect, useState } from "react";
+import api from "../services/api";
 
 function Dashboard() {
   const navigate = useNavigate();
+  const [career, setCareer] = useState(null);
+  useEffect(() => {
+    api.get("/api/career-intelligence").then((response) => setCareer(response.data.data)).catch(() => setCareer(null));
+  }, []);
 
   return (
     <div className="page-shell min-h-screen">
@@ -41,6 +47,14 @@ function Dashboard() {
             </button>
           </div>
         </div>
+
+        {career && <section className="surface-card mb-8 p-5 sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div><p className="eyebrow mb-2">Career progress · algorithmic from saved evidence</p><h2 className="text-2xl font-black">{career.readiness.score === null ? "Build your career evidence" : `Readiness ${career.readiness.score}%`}</h2><p className="mt-1 max-w-2xl text-sm text-slate-600">{career.readiness.score === null ? "Save your profile, resume, or first interview to begin. Scores stay hidden until there is evidence." : career.readiness.explanation}</p></div>
+            <button onClick={() => navigate("/career-intelligence")} className="btn-primary px-4 py-2">View evidence</button>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{Object.entries(career.dimensions).map(([name, metric]) => <div key={name} className="rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">{name.replace(/[A-Z]/g, " $&")}</p><p className="mt-1 text-xl font-black">{metric.score === null ? "Add evidence" : `${metric.score}%`}</p><p className="mt-1 text-xs text-slate-600">{metric.nextAction}</p><p className="mt-1 text-[10px] font-bold text-slate-400">WHAT IS THIS? {metric.explanation}</p></div>)}</div>
+        </section>}
 
         <div className="mt-8 flex items-end justify-between gap-4">
           <div>

@@ -614,7 +614,13 @@ export const createInterviewQuestions = asyncHandler(async (req, res) => {
     req.params.id,
     req.prismaUserId,
   );
-  const ai = await generateInterviewQuestionsAI(interview);
+  const [profile, skills, resume] = await Promise.all([
+    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
+    prisma.userSkill.findMany({ where: { userId: req.prismaUserId }, select: { name: true, level: true } }),
+    prisma.resume.findFirst({ where: { userId: req.prismaUserId }, orderBy: { updatedAt: "desc" }, select: { content: true } }),
+  ]);
+  const careerContext = { experience: profile?.experience, skills: [...new Set([...(profile?.techStack || []), ...skills.map((item) => item.name)])], projects: profile?.projects || [], resumeText: resume?.content?.slice(0, 12000) };
+  const ai = await generateInterviewQuestionsAI({ ...interview, careerContext });
   await consumeCredits({
     userId: req.prismaUserId,
     featureName: "INTERVIEW_QUESTIONS",

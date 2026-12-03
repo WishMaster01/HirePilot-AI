@@ -6,6 +6,7 @@ import {
   analyzeCareerProfile,
   createCareerProfile,
   getCareerProfile,
+  getCareerIntelligence,
   updateCareerProfile,
 } from "./careerProfile.controller.js";
 
@@ -19,6 +20,7 @@ careerProfileRouter.post(
   createCareerProfile,
 );
 careerProfileRouter.get("/career-profile/me", protectedRoute, getCareerProfile);
+careerProfileRouter.get("/career-intelligence", protectedRoute, getCareerIntelligence);
 careerProfileRouter.patch(
   "/career-profile",
   protectedRoute,

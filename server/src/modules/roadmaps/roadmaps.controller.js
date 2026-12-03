@@ -34,7 +34,7 @@ const assertOwned = async (model, id, userId, include) => {
 export const generateRoadmap = asyncHandler(async (req, res) => {
   const body = z
     .object({
-      role: z.string().trim().min(1).max(160),
+      role: z.string().trim().min(1).max(160).optional(),
       timeline: z.string().max(80).optional(),
       skillsWithPrerequisites: z
         .array(
@@ -53,13 +53,21 @@ export const generateRoadmap = asyncHandler(async (req, res) => {
       requiredSkills: z.array(z.string().max(100)).max(200).optional(),
     })
     .strict()
+    .refine((value) => value.role || value.requiredSkills?.length, "A target role or required skills are needed.")
     .parse(req.body);
-  const ai = await generateRoadmapAI(body);
+  const [profile, skills] = await Promise.all([
+    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
+    prisma.userSkill.findMany({ where: { userId: req.prismaUserId }, select: { name: true } }),
+  ]);
+  const knownSkills = [...new Set([...(body.knownSkills || []), ...(profile?.techStack || []), ...skills.map((item) => item.name)])];
+  const role = body.role || profile?.interests?.[0];
+  if (!role) throw Object.assign(new Error("Add a target role to Career Profile before generating a roadmap."), { statusCode: 400 });
+  const ai = await generateRoadmapAI({ ...body, role, knownSkills, requiredSkills: body.requiredSkills || profile?.interests || [] });
   const skillGraph = buildSkillGraph(body.skillsWithPrerequisites || []);
   const orderedSkills = topologicalSortSkills(skillGraph);
   const algorithmAnalysis = generateLearningPath(
-    body.role || ai.data.role,
-    body.knownSkills || [],
+    role,
+    knownSkills,
     orderedSkills.length ? orderedSkills : body.requiredSkills || [],
   );
   await consumeCredits({
@@ -76,7 +84,7 @@ export const generateRoadmap = asyncHandler(async (req, res) => {
   const roadmap = await prisma.roadmap.create({
     data: {
       userId: req.prismaUserId,
-      role: ai.data.role || body.role,
+      role: ai.data.role || role,
       summary: ai.data.summary,
       timeline: ai.data.timeline || algorithmAnalysis.learningPath.join(" -> "),
       steps: { create: (ai.data.steps || []).map((step) => ({ ...step })) },

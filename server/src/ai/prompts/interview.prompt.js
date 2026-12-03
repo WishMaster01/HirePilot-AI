@@ -1,12 +1,14 @@
 const jsonRules = `Return JSON only. Do not use markdown. Do not include explanations outside JSON. Use scores from 0 to 100 where useful.`;
 
-export const buildInterviewQuestionPrompt = ({ role, experience, interviewType, difficulty, company, techStack } = {}) => `
+export const buildInterviewQuestionPrompt = ({ role, experience, interviewType, difficulty, company, techStack, careerContext } = {}) => `
 Generate realistic mock interview questions for a candidate.
 Make questions practical, role-specific, and suitable for placement preparation.
 ${jsonRules}
 
-Context:
-${JSON.stringify({ role, experience, interviewType, difficulty, company, techStack }, null, 2)}
+Candidate context:
+${JSON.stringify({ role, experience, interviewType, difficulty, company, techStack, careerContext }, null, 2)}
+
+Use provided candidate evidence when present. Do not invent experience, projects, or skills. If context is missing, ask general role-relevant questions.
 
 JSON shape:
 {

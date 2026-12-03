@@ -6,9 +6,11 @@ import {
 
 export const generateInterviewQuestionsAI = async ({
   role,
+  experience,
   mode,
   company,
   difficulty,
+  careerContext,
 }) => {
   const result = await callAIJson({
     prompt: buildInterviewQuestionPrompt({
@@ -16,6 +18,8 @@ export const generateInterviewQuestionsAI = async ({
       interviewType: mode,
       company,
       difficulty,
+      techStack: careerContext?.skills || [],
+      experience: careerContext?.experience || experience,
     }),
     schemaName: "interviewQuestions",
   });

@@ -13,6 +13,9 @@ import {
   planIdSchema,
 } from "../src/modules/billing/plans.js";
 import { consumeCreditsWithClient } from "../src/services/credit.service.js";
+import { calculateJobMatchScore } from "../src/shared/algorithms/ranking.algorithm.js";
+import { calculateCareerScore, calculateProjectResumeValue } from "../src/shared/algorithms/weightedScoring.algorithm.js";
+import { calculateApplicationStats, calculateSuccessProbability } from "../src/shared/algorithms/placementAnalytics.algorithm.js";
 import {
   hashPassword,
   verifyPassword,
@@ -73,6 +76,38 @@ test("structured AI output must match the registered feature schema", () => {
 test("JSON extraction accepts fenced JSON and rejects invalid responses", () => {
   assert.deepEqual(safeJsonParse('```json\n{"ok":true}\n```'), { ok: true });
   assert.throws(() => safeJsonParse("not JSON"));
+});
+
+test("career and project scores withhold results when supporting evidence is absent", () => {
+  assert.equal(calculateCareerScore({ techStack: [], projects: [] }), null);
+  assert.equal(calculateProjectResumeValue({}), null);
+  assert.equal(calculateJobMatchScore({}, { title: "Engineer" }).matchScore, null);
+  assert.equal(calculateJobMatchScore({}, { title: "Engineer", skills: ["React"] }).components.skillMatch, null);
+});
+
+test("job matching score uses available evidence and reports skill gaps", () => {
+  const result = calculateJobMatchScore(
+    { skills: ["React", "JavaScript"], interests: ["Frontend Developer"] },
+    { title: "Frontend Developer", skills: ["React", "TypeScript"] },
+  );
+  assert.equal(result.matchScore, 58);
+  assert.deepEqual(result.matchedSkills, ["react"]);
+  assert.deepEqual(result.missingSkills, ["typescript"]);
+  assert.equal(result.source, "ALGORITHMIC");
+});
+
+test("placement analytics use observed funnel counts instead of invented probabilities", () => {
+  const stats = calculateApplicationStats([
+    { status: "APPLIED" }, { status: "ASSESSMENT" }, { status: "TECHNICAL" },
+    { status: "HR" }, { status: "OFFER" }, { status: "REJECTED" },
+  ]);
+  assert.equal(stats.applied, 1);
+  assert.equal(stats.assessment, 1);
+  assert.equal(stats.technicalInterview, 1);
+  assert.equal(stats.hrInterview, 1);
+  assert.equal(stats.offer, 1);
+  assert.equal(calculateSuccessProbability([{ status: "APPLIED" }, { status: "OFFER" }]), 50);
+  assert.equal(calculateSuccessProbability([]), null);
 });
 
 test("Razorpay signatures are verified using the server secret and constant-time comparison", () => {

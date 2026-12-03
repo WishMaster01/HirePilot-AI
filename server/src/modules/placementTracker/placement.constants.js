@@ -1,7 +1,10 @@
 export const PLACEMENT_STATUSES = [
   "APPLIED",
+  "ASSESSMENT",
   "OA_SCHEDULED",
   "OA_CLEARED",
+  "TECHNICAL",
+  "HR",
   "INTERVIEW",
   "OFFER",
   "REJECTED",

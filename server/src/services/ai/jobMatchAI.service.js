@@ -1,15 +1,14 @@
 import { callAIJson } from "./baseAI.service.js";
 import { buildJobMatchingPrompt } from "../../ai/prompts/jobMatching.prompt.js";
 
-export const analyzeJobMatchAI = async ({ resumeText, targetRoles = [] }) => {
-  const roles = targetRoles.length
-    ? targetRoles
-    : ["Frontend Developer Intern", "Graduate SDE", "Full Stack Developer"];
+export const analyzeJobMatchAI = async ({ resumeText, targetRoles = [], jobs = [], userProfile = {} }) => {
+  const roles = targetRoles;
+  if (!roles.length && !jobs.length) throw Object.assign(new Error("Provide at least one target role or job listing."), { statusCode: 400 });
   const result = await callAIJson({
     prompt: buildJobMatchingPrompt(
-      { targetRoles },
+      { ...userProfile, targetRoles },
       resumeText,
-      roles.map((role) => ({ title: role, company: "" })),
+      jobs.length ? jobs : roles.map((role) => ({ title: role, company: "" })),
     ),
     schemaName: "jobMatching",
   });

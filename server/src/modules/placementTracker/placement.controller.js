@@ -37,8 +37,11 @@ export const createPlacement = asyncHandler(async (req, res) => {
       status: z
         .enum([
           "APPLIED",
+          "ASSESSMENT",
           "OA_SCHEDULED",
           "OA_CLEARED",
+          "TECHNICAL",
+          "HR",
           "INTERVIEW",
           "OFFER",
           "REJECTED",
@@ -82,8 +85,11 @@ export const updatePlacement = asyncHandler(async (req, res) => {
       status: z
         .enum([
           "APPLIED",
+          "ASSESSMENT",
           "OA_SCHEDULED",
           "OA_CLEARED",
+          "TECHNICAL",
+          "HR",
           "INTERVIEW",
           "OFFER",
           "REJECTED",
@@ -124,7 +130,7 @@ export const placementReport = asyncHandler(async (req, res) => {
   });
   const algorithmAnalysis = {
     stats: calculateApplicationStats(applications),
-    successProbability: calculateSuccessProbability(applications),
+    offerRate: calculateSuccessProbability(applications),
     weakStage: detectWeakPlacementStage(applications),
     weeklyProgress: generateWeeklyProgressMetrics(applications),
   };

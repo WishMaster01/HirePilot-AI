@@ -1,2 +1,2 @@
-import SuiteShell from '../components/suites/SuiteShell'
-export default function AIMentor() { return <SuiteShell suiteKey='ai-mentor' /> }
+import CareerWorkspace from "./CareerWorkspace";
+export default function WorkspacePage() { return <CareerWorkspace workspace="mentor" />; }

@@ -88,7 +88,7 @@ function InterviewHistory() {
                                     <div className='flex flex-wrap items-center gap-4 sm:gap-6'>
                                         <div className="text-left sm:text-right">
                                             <p className="text-2xl font-black text-emerald-700">
-                                                {item.finalScore || 0}/10
+                                                {Number.isFinite(item.finalScore) ? `${item.finalScore}/100` : "Not scored"}
                                             </p>
                                             <p className="text-xs font-semibold text-slate-400">
                                                 Overall Score
@@ -96,7 +96,7 @@ function InterviewHistory() {
                                         </div>
 
                                         <span
-                                            className={`rounded-full px-4 py-1.5 text-xs font-bold ${item.status === "completed"
+                                            className={`rounded-full px-4 py-1.5 text-xs font-bold ${item.status === "COMPLETED"
                                                 ? "bg-emerald-100 text-emerald-700"
                                                 : "bg-yellow-100 text-yellow-700"
                                                 }`}

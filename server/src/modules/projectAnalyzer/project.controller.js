@@ -14,6 +14,7 @@ import {
 } from "../../shared/algorithms/projectTree.algorithm.js";
 import { detectHardcodedSecrets } from "../../shared/algorithms/securityRisk.algorithm.js";
 import { calculateProjectResumeValue } from "../../shared/algorithms/weightedScoring.algorithm.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -56,11 +57,27 @@ export const analyzeProject = asyncHandler(async (req, res) => {
     })
     .strict()
     .parse(req.body);
-  if (!body.readme && !body.packageJson && !body.filePaths?.length && !body.fileTree?.length && !body.fileContents?.length) throw Object.assign(new Error("Provide repository evidence (README, package manifest, file structure, or source files). A URL alone is not fetched or analyzed."), { statusCode: 400 });
+  if (
+    !body.readme &&
+    !body.packageJson &&
+    !body.filePaths?.length &&
+    !body.fileTree?.length &&
+    !body.fileContents?.length
+  )
+    throw Object.assign(
+      new Error(
+        "Provide repository evidence (README, package manifest, file structure, or source files). A URL alone is not fetched or analyzed.",
+      ),
+      { statusCode: 400 },
+    );
   const ai = await analyzeProjectAI(body);
   const filePaths = body.filePaths || traverseProjectTree(body.fileTree || []);
-  const hasFileStructure = Boolean(body.filePaths?.length || body.fileTree?.length);
-  const architectureScore = hasFileStructure ? calculateArchitectureScore({ filePaths }) : null;
+  const hasFileStructure = Boolean(
+    body.filePaths?.length || body.fileTree?.length,
+  );
+  const architectureScore = hasFileStructure
+    ? calculateArchitectureScore({ filePaths })
+    : null;
   const securityFindings = detectHardcodedSecrets(body.fileContents || []);
   const algorithmAnalysis = {
     filePaths,
@@ -68,11 +85,14 @@ export const analyzeProject = asyncHandler(async (req, res) => {
     missingFiles: hasFileStructure ? detectMissingProjectFiles(filePaths) : [],
     architectureScore,
     securityFindings,
-    resumeValueScore: hasFileStructure ? calculateProjectResumeValue({
-      architectureScore,
-      completenessScore: 100 - detectMissingProjectFiles(filePaths).length * 20,
-      securityRiskScore: securityFindings.length * 25,
-    }) : null,
+    resumeValueScore: hasFileStructure
+      ? calculateProjectResumeValue({
+          architectureScore,
+          completenessScore:
+            100 - detectMissingProjectFiles(filePaths).length * 20,
+          securityRiskScore: securityFindings.length * 25,
+        })
+      : null,
   };
   await consumeCredits({
     userId: req.prismaUserId,
@@ -92,7 +112,10 @@ export const analyzeProject = asyncHandler(async (req, res) => {
       ...ai.data,
       projectScore: algorithmAnalysis.architectureScore,
       resumeValueScore: algorithmAnalysis.resumeValueScore,
-      suggestions: { ...(ai.data.suggestions || {}), aiGeneratedReview: ai.data },
+      suggestions: {
+        ...(ai.data.suggestions || {}),
+        aiGeneratedReview: ai.data,
+      },
       architectureReview: {
         aiAnalysis: ai.data.architectureReview,
         algorithmAnalysis,
@@ -165,16 +188,33 @@ export const generatePortfolioSuggestions = asyncHandler(async (req, res) => {
   });
 });
 
-export const listProjectAnalyses = asyncHandler(async (req, res) =>
-  successResponse(
+export const listProjectAnalyses = asyncHandler(async (req, res) => {
+  const page = getPagination(req.query);
+  const [analyses, total] = await Promise.all([
+    prisma.projectAnalysis.findMany({
+      where: userWhere(req),
+      select: {
+        id: true,
+        githubUrl: true,
+        projectScore: true,
+        resumeValueScore: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.projectAnalysis.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(
     res,
     "Project analyses fetched",
-    await prisma.projectAnalysis.findMany({
-      where: userWhere(req),
-      orderBy: { createdAt: "desc" },
-    }),
-  ),
-);
+    analyses,
+    total,
+    page,
+  );
+});
 
 export const getProjectAnalysis = asyncHandler(async (req, res) =>
   successResponse(

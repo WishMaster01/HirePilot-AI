@@ -19,6 +19,7 @@ import {
 import {
   deleteAdminUser,
   getAdminDashboardBundle,
+  getAdminUsersPage,
   updateAdminUserRole,
 } from "../services/adminService";
 import { setUserData } from "../redux/userSlice";
@@ -56,6 +57,8 @@ function AdminDashboard() {
   const [selectedUserId, setSelectedUserId] = useState("");
   const isAuthed = userData?.role === "ADMIN";
   const [users, setUsers] = useState([]);
+  const [userPagination, setUserPagination] = useState(null);
+  const [loadingMoreUsers, setLoadingMoreUsers] = useState(false);
   const [backendBundle, setBackendBundle] = useState(null);
   const [isApiLoading, setIsApiLoading] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -67,6 +70,7 @@ function AdminDashboard() {
       const bundle = await getAdminDashboardBundle();
       const nextUsers = normalizeBackendUsers(bundle.users);
       setUsers(nextUsers);
+      setUserPagination(bundle.userPagination);
       setBackendBundle(bundle);
       setApiError("");
       setApiSyncedAt(new Date().toLocaleString());
@@ -89,6 +93,7 @@ function AdminDashboard() {
         if (cancelled) return;
         const nextUsers = normalizeBackendUsers(bundle.users);
         setUsers(nextUsers);
+        setUserPagination(bundle.userPagination);
         setBackendBundle(bundle);
         setApiError("");
         setApiSyncedAt(new Date().toLocaleString());
@@ -105,6 +110,27 @@ function AdminDashboard() {
       cancelled = true;
     };
   }, [isAuthed]);
+
+  const loadMoreUsers = async () => {
+    if (!userPagination?.hasMore || loadingMoreUsers) return;
+    setLoadingMoreUsers(true);
+    try {
+      const nextPage = await getAdminUsersPage(userPagination.page + 1);
+      const nextUsers = normalizeBackendUsers(nextPage.data);
+      setUsers((current) => [
+        ...current,
+        ...nextUsers.filter(
+          (item) => !current.some((loaded) => loaded.id === item.id),
+        ),
+      ]);
+      setUserPagination(nextPage.pagination);
+      setApiError("");
+    } catch (error) {
+      setApiError(getErrorText(error));
+    } finally {
+      setLoadingMoreUsers(false);
+    }
+  };
 
   const selectedUser = useMemo(
     () => users.find((user) => user.id === selectedUserId),
@@ -143,6 +169,14 @@ function AdminDashboard() {
       ["Revenue", `Rs. ${analytics.revenue ?? 0}`],
     ];
   }, [backendBundle, users.length]);
+
+  const backendAIPerformance = useMemo(() => {
+    const metrics =
+      backendBundle?.analytics?.algorithmAnalysis?.aiPerformance || {};
+    return Object.entries(metrics)
+      .sort((a, b) => b[1].samples - a[1].samples)
+      .slice(0, 6);
+  }, [backendBundle]);
 
   const handleLogout = async () => {
     await api.get("/api/auth/logout").catch(() => {});
@@ -186,6 +220,10 @@ function AdminDashboard() {
         apiError={apiError}
         apiSyncedAt={apiSyncedAt}
         isApiLoading={isApiLoading}
+        usersTotal={userPagination?.total ?? users.length}
+        usersHasMore={Boolean(userPagination?.hasMore)}
+        loadingMoreUsers={loadingMoreUsers}
+        onLoadMoreUsers={loadMoreUsers}
         onBack={() => navigate("/")}
         onLogout={handleLogout}
         onSelectUser={setSelectedUserId}
@@ -355,6 +393,63 @@ function AdminDashboard() {
               </ResponsiveContainer>
             </div>
           </div>
+        </section>
+
+        <section
+          className="surface-card mt-5 p-5 sm:p-6"
+          aria-labelledby="ai-latency-heading"
+        >
+          <h2
+            id="ai-latency-heading"
+            className="text-xl font-black text-slate-950"
+          >
+            Observed AI performance
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Latency and success rates from the latest persisted AI usage records
+            (up to 1,000 samples).
+          </p>
+          {backendAIPerformance.length ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {backendAIPerformance.map(([feature, metrics]) => (
+                <article
+                  key={feature}
+                  className="min-w-0 rounded-lg border border-slate-200 p-4"
+                >
+                  <h3 className="break-words font-bold text-slate-900">
+                    {feature}
+                  </h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <dt className="text-slate-500">Average</dt>
+                      <dd className="font-semibold">
+                        {metrics.averageLatencyMs} ms
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-500">P95</dt>
+                      <dd className="font-semibold">
+                        {metrics.p95LatencyMs} ms
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-500">Success rate</dt>
+                      <dd className="font-semibold">{metrics.successRate}%</dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-500">Samples</dt>
+                      <dd className="font-semibold">{metrics.samples}</dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+              No persisted latency samples are available yet. Metrics will
+              appear after AI requests are recorded.
+            </p>
+          )}
         </section>
       </div>
     </div>

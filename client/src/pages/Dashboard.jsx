@@ -1,19 +1,44 @@
 import { useNavigate } from "react-router-dom";
 import { BsArrowRight, BsHouseDoor, BsMic, BsStars } from "react-icons/bs";
 import { suiteCatalog } from "../data/suiteCatalog";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 
 function Dashboard() {
   const navigate = useNavigate();
   const [career, setCareer] = useState(null);
-  useEffect(() => {
-    api.get("/api/career-intelligence").then((response) => setCareer(response.data.data)).catch(() => setCareer(null));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const loadCareer = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api.get("/api/career-intelligence");
+      setCareer(response.data.data);
+    } catch (requestError) {
+      setError(
+        requestError?.error?.message ||
+          "Career progress could not be loaded. Check your connection and retry.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    loadCareer();
+  }, [loadCareer]);
+
+  const nextAction =
+    career?.readiness?.score === null || !career
+      ? "Complete your career profile or upload a resume to establish your first evidence."
+      : Object.entries(career.dimensions || {})
+          .filter(([, metric]) => metric.score !== null && metric.score < 70)
+          .sort((a, b) => a[1].score - b[1].score)[0]?.[1]?.nextAction ||
+        "Keep your career evidence current and continue practicing.";
 
   return (
     <div className="page-shell min-h-screen">
-      <div className="wide-shell py-6 sm:py-8">
+      <main id="main-content" tabIndex={-1} className="wide-shell py-6 sm:py-8">
         <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="eyebrow mb-3">Suite dashboard</p>
@@ -48,13 +73,106 @@ function Dashboard() {
           </div>
         </div>
 
-        {career && <section className="surface-card mb-8 p-5 sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div><p className="eyebrow mb-2">Career progress · algorithmic from saved evidence</p><h2 className="text-2xl font-black">{career.readiness.score === null ? "Build your career evidence" : `Readiness ${career.readiness.score}%`}</h2><p className="mt-1 max-w-2xl text-sm text-slate-600">{career.readiness.score === null ? "Save your profile, resume, or first interview to begin. Scores stay hidden until there is evidence." : career.readiness.explanation}</p></div>
-            <button onClick={() => navigate("/career-intelligence")} className="btn-primary px-4 py-2">View evidence</button>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{Object.entries(career.dimensions).map(([name, metric]) => <div key={name} className="rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">{name.replace(/[A-Z]/g, " $&")}</p><p className="mt-1 text-xl font-black">{metric.score === null ? "Add evidence" : `${metric.score}%`}</p><p className="mt-1 text-xs text-slate-600">{metric.nextAction}</p><p className="mt-1 text-[10px] font-bold text-slate-400">WHAT IS THIS? {metric.explanation}</p></div>)}</div>
-        </section>}
+        <section className="surface-card mb-8 p-5 sm:p-6" aria-live="polite">
+          {loading ? (
+            <div className="animate-pulse space-y-3" role="status">
+              <span className="sr-only">Loading career progress</span>
+              <div className="h-7 w-1/3 rounded bg-slate-200" />
+              <div className="h-16 rounded bg-slate-100" />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[1, 2, 3, 4].map((item) => (
+                  <div key={item} className="h-24 rounded bg-slate-100" />
+                ))}
+              </div>
+            </div>
+          ) : error ? (
+            <div role="alert">
+              <h2 className="text-xl font-black">
+                Career progress is unavailable
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">{error}</p>
+              <button
+                onClick={loadCareer}
+                className="btn-primary mt-4 px-4 py-2"
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            career && (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <p className="eyebrow mb-2">
+                      Career progress · algorithmic from saved evidence
+                    </p>
+                    <h2 className="text-2xl font-black">
+                      {career.readiness.score === null
+                        ? "Build your career evidence"
+                        : `Readiness ${career.readiness.score}%`}
+                    </h2>
+                    <p className="mt-1 max-w-2xl text-sm text-slate-600">
+                      {career.readiness.score === null
+                        ? "Save your profile, resume, or first interview to begin. Scores stay hidden until there is evidence."
+                        : career.readiness.explanation}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate("/career-intelligence")}
+                    className="btn-primary px-4 py-2"
+                  >
+                    View evidence
+                  </button>
+                </div>
+                <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="text-xs font-black uppercase tracking-wide text-emerald-800">
+                    Next best action
+                  </p>
+                  <p className="mt-1 font-semibold text-emerald-950">
+                    {nextAction}
+                  </p>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {Object.entries(career.dimensions).map(([name, metric]) => (
+                    <div key={name} className="rounded-lg bg-slate-50 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                        {name.replace(/[A-Z]/g, " $&")}
+                      </p>
+                      <p className="mt-1 text-xl font-black">
+                        {metric.score === null
+                          ? "Add evidence"
+                          : `${metric.score}%`}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {metric.nextAction}
+                      </p>
+                      <p className="mt-1 text-[10px] font-bold text-slate-400">
+                        WHAT IS THIS? {metric.explanation}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )
+          )}
+          {!loading && !error && !career && (
+            <div>
+              <h2 className="text-xl font-black">
+                Start building your career evidence
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Complete your career profile or upload a resume to see progress
+                and personalized next steps.
+              </p>
+              <button
+                onClick={() => navigate("/career-intelligence")}
+                className="btn-primary mt-4 px-4 py-2"
+              >
+                Complete career profile
+              </button>
+            </div>
+          )}
+        </section>
 
         <div className="mt-8 flex items-end justify-between gap-4">
           <div>
@@ -111,7 +229,7 @@ function Dashboard() {
             );
           })}
         </section>
-      </div>
+      </main>
     </div>
   );
 }

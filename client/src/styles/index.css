@@ -3,7 +3,14 @@
 :root {
   color: #111827;
   background: #f8fafc;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -27,10 +34,23 @@ body {
   background:
     linear-gradient(rgba(15, 23, 42, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    radial-gradient(circle at 18% 8%, rgba(16, 185, 129, 0.13), transparent 32rem),
-    radial-gradient(circle at 88% 18%, rgba(37, 99, 235, 0.10), transparent 30rem),
+    radial-gradient(
+      circle at 18% 8%,
+      rgba(16, 185, 129, 0.13),
+      transparent 32rem
+    ),
+    radial-gradient(
+      circle at 88% 18%,
+      rgba(37, 99, 235, 0.1),
+      transparent 30rem
+    ),
     linear-gradient(135deg, #f8fafc 0%, #effbf7 44%, #f7f8ff 100%);
-  background-size: 32px 32px, 32px 32px, auto, auto, auto;
+  background-size:
+    32px 32px,
+    32px 32px,
+    auto,
+    auto,
+    auto;
 }
 
 button,
@@ -46,6 +66,46 @@ button {
 
 button:disabled {
   cursor: not-allowed;
+}
+
+input,
+textarea,
+select,
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid #047857;
+  outline-offset: 3px;
+}
+
+main,
+section,
+article,
+form,
+table,
+pre,
+code {
+  min-width: 0;
+}
+
+pre,
+code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .wide-shell,
+  .content-shell {
+    width: min(100% - 1.25rem, 88rem);
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
 }
 
 img,
@@ -65,10 +125,23 @@ svg {
   background:
     linear-gradient(rgba(15, 23, 42, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    radial-gradient(circle at 12% 8%, rgba(20, 184, 166, 0.14), transparent 28rem),
-    radial-gradient(circle at 85% 12%, rgba(59, 130, 246, 0.10), transparent 30rem),
+    radial-gradient(
+      circle at 12% 8%,
+      rgba(20, 184, 166, 0.14),
+      transparent 28rem
+    ),
+    radial-gradient(
+      circle at 85% 12%,
+      rgba(59, 130, 246, 0.1),
+      transparent 30rem
+    ),
     linear-gradient(135deg, #f8fafc 0%, #eefdf7 44%, #f6f7fb 100%);
-  background-size: 28px 28px, 28px 28px, auto, auto, auto;
+  background-size:
+    28px 28px,
+    28px 28px,
+    auto,
+    auto,
+    auto;
 }
 
 .dark-shell {
@@ -76,7 +149,10 @@ svg {
     linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
     linear-gradient(135deg, #08111f 0%, #0f172a 46%, #052e2b 100%);
-  background-size: 30px 30px, 30px 30px, auto;
+  background-size:
+    30px 30px,
+    30px 30px,
+    auto;
 }
 
 .content-shell {
@@ -104,7 +180,7 @@ svg {
 }
 
 .surface-card-muted {
-  background: rgba(248, 250, 252, 0.90);
+  background: rgba(248, 250, 252, 0.9);
   border: 1px solid rgba(226, 232, 240, 0.95);
   border-radius: 0.5rem;
 }
@@ -128,12 +204,15 @@ svg {
   font-weight: 700;
   letter-spacing: 0;
   box-shadow: 0 16px 35px rgba(6, 95, 70, 0.24);
-  transition: transform 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    opacity 180ms ease;
 }
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 20px 45px rgba(6, 95, 70, 0.30);
+  box-shadow: 0 20px 45px rgba(6, 95, 70, 0.3);
 }
 
 .btn-primary:disabled {
@@ -153,12 +232,15 @@ svg {
   color: #111827;
   border: 1px solid rgba(203, 213, 225, 0.95);
   font-weight: 700;
-  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease;
 }
 
 .btn-secondary:hover {
   transform: translateY(-1px);
-  border-color: rgba(16, 185, 129, 0.60);
+  border-color: rgba(16, 185, 129, 0.6);
   background: white;
 }
 
@@ -173,7 +255,10 @@ svg {
   color: #b91c1c;
   border: 1px solid rgba(254, 202, 202, 0.95);
   font-weight: 700;
-  transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
+  transition:
+    transform 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
 }
 
 .btn-danger:hover {
@@ -186,9 +271,12 @@ svg {
   width: 100%;
   border-radius: 0.75rem;
   border: 1px solid #cbd5e1;
-  background: rgba(255, 255, 255, 0.90);
+  background: rgba(255, 255, 255, 0.9);
   color: #111827;
-  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease;
 }
 
 .input-field::placeholder {
@@ -236,7 +324,10 @@ svg {
 }
 
 .lift-card {
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
 }
 
 .lift-card:hover {
@@ -267,8 +358,14 @@ svg {
 .focus-ring:focus-visible,
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid rgba(16, 185, 129, 0.45);
+  outline: 3px solid #047857;
   outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 .animate-fade-up {
@@ -295,7 +392,8 @@ a:focus-visible {
 }
 
 @keyframes soft-pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.66;
   }
   50% {
@@ -313,7 +411,8 @@ a:focus-visible {
 }
 
 @keyframes float {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0);
   }
   50% {

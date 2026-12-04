@@ -10,6 +10,7 @@ New databases use `npx prisma migrate deploy` to apply the full versioned migrat
 4. `20261128000000_ai_usage_cost_tracking`
 5. `20261128010000_placement_pipeline_stages`
 6. `20261128020000_dsa_attempt_context`
+7. `20261203000000_durable_ai_jobs`
 
 ## Existing unbaselined database (30-table state)
 
@@ -28,3 +29,10 @@ Before applying `20261127000000_payment_credit_hardening` to an existing databas
 
 - `20261128010000_placement_pipeline_stages` adds placement pipeline enum values (`ASSESSMENT`, `TECHNICAL`, and `HR`) additively; existing placement values and records remain valid.
 - `20261128020000_dsa_attempt_context` adds optional DSA submission `topic` and `timeSpentSeconds` fields and a non-null `mistakes` array with an empty default, preserving all existing submissions.
+
+## Phase 3 durable AI jobs
+
+- `20261203000000_durable_ai_jobs` adds an additive `AIJob` table and idempotency index for durable video-analysis work. Apply it with `npx prisma migrate deploy` after backing up production databases.
+- The API accepts `POST /api/video-analysis/jobs` and returns a job ID. Pass an `Idempotency-Key` to safely retry submissions. Poll `GET /api/video-analysis/jobs/:jobId` for `PENDING`, `PROCESSING`, `SUCCEEDED`, `FAILED`, or `BLOCKED` and the final result; `GET /api/video-analysis/jobs` lists the signed-in user's paginated job history.
+- Deploy `npm run worker:video-analysis` as a long-running process alongside the API. The API only enqueues work; without the worker, jobs remain pending. The worker uses database leases so multiple instances can run safely and retries provider failures up to three times.
+- The legacy synchronous video-analysis endpoint remains available for clients that still use it.

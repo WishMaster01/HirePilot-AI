@@ -2,10 +2,17 @@ import { callAIJson } from "./baseAI.service.js";
 import { buildVideoAnalysisPrompt } from "../../ai/prompts/videoAnalysis.prompt.js";
 
 export const analyzeVideoAI = async ({ interviewId, metadata }) => {
+  const transcript = String(metadata?.transcript || "");
+  const safeMetadata = {
+    targetRole: metadata?.targetRole,
+    interviewType: metadata?.interviewType,
+    difficulty: metadata?.difficulty,
+    durationSeconds: metadata?.durationSeconds,
+  };
   const result = await callAIJson({
-    prompt: buildVideoAnalysisPrompt(metadata?.transcript || "", {
+    prompt: buildVideoAnalysisPrompt(transcript, {
       interviewId,
-      ...metadata,
+      ...safeMetadata,
     }),
     schemaName: "videoAnalysis",
   });

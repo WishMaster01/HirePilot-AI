@@ -3,12 +3,15 @@ export const successResponse = (
   message = "Operation successful",
   data = {},
   statusCode = 200,
+  metadata,
 ) => {
-  return res.status(statusCode).json({
+  const response = {
     success: true,
     message,
     data,
-  });
+  };
+  if (metadata !== undefined) response.metadata = metadata;
+  return res.status(statusCode).json(response);
 };
 
 export const errorResponse = (

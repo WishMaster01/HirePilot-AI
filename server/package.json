@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "worker:video-analysis": "node src/videoAnalysisWorker.js",
     "build": "prisma generate",
     "lint": "node --check src/server.js",
     "prisma:generate": "prisma generate",

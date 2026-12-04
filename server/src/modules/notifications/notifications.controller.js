@@ -5,6 +5,7 @@ import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 
 import { rankNotifications } from "../../shared/algorithms/notificationPriority.algorithm.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -26,14 +27,30 @@ const assertOwned = async (model, id, userId, include) => {
 };
 
 export const listNotifications = asyncHandler(async (req, res) => {
-  const notifications = await prisma.notification.findMany({
-    where: userWhere(req),
-    orderBy: { createdAt: "desc" },
-  });
-  return successResponse(
+  const page = getPagination(req.query);
+  const [notifications, total] = await Promise.all([
+    prisma.notification.findMany({
+      where: userWhere(req),
+      select: {
+        id: true,
+        title: true,
+        message: true,
+        read: true,
+        metadata: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.notification.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(
     res,
     "Notifications fetched",
     rankNotifications(notifications),
+    total,
+    page,
   );
 });
 

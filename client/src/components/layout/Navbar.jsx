@@ -6,10 +6,9 @@ import { HiOutlineLogout } from "react-icons/hi";
 import { FaUserAstronaut } from "react-icons/fa";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
-import { ServerUrl } from "../../constants/api";
 import { setUserData } from "../../redux/userSlice";
 import AuthModel from "../../features/auth/components/AuthModal";
+import api from "../../services/api";
 
 const MotionDiv = motion.div;
 
@@ -23,15 +22,16 @@ function Navbar() {
 
   const handleLogout = async () => {
     try {
-      await axios.get(ServerUrl + "/api/auth/logout", {
-        withCredentials: true,
-      });
+      await api.get("/api/auth/logout");
       dispatch(setUserData(null));
       setShowCreditPopup(false);
       setShowUserPopup(false);
       navigate("/");
     } catch (error) {
-      console.log(error);
+      console.error(
+        "Logout request failed",
+        error?.requestId || error?.error?.code,
+      );
     }
   };
   return (
@@ -45,6 +45,7 @@ function Navbar() {
         <button
           onClick={() => navigate("/")}
           className="flex items-center gap-3 rounded-full text-left focus-ring"
+          aria-label="HirePilot AI home"
         >
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-lg shadow-emerald-900/10 ring-1 ring-slate-200">
             <img
@@ -95,6 +96,8 @@ function Navbar() {
                 setShowUserPopup(false);
               }}
               className="flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 sm:px-4"
+              aria-expanded={showCreditPopup}
+              aria-label={`AI credits: ${userData?.credits || 0}`}
             >
               <BsCoin size={20} />
               {userData?.credits || 0}
@@ -126,6 +129,10 @@ function Navbar() {
                 setShowCreditPopup(false);
               }}
               className="w-10 h-10 bg-slate-950 text-white rounded-full flex items-center justify-center font-bold shadow-lg shadow-slate-950/15 transition hover:bg-emerald-700"
+              aria-label={
+                userData ? `Account menu for ${userData.name}` : "Sign in"
+              }
+              aria-expanded={showUserPopup}
             >
               {userData ? (
                 userData?.name.slice(0, 1).toUpperCase()

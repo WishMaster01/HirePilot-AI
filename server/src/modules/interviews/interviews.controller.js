@@ -13,6 +13,7 @@ import {
   calculateInterviewScore as calculateAdaptiveInterviewScore,
   generateInterviewProgress,
 } from "../../shared/algorithms/adaptiveInterview.algorithm.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 export { analyzeResume } from "./resumeInterview.controller.js";
 
@@ -129,22 +130,20 @@ export const generateQuestion = async (req, res) => {
   } catch (error) {
     const statusCode =
       error.statusCode || (error.name === "ZodError" ? 400 : 502);
-    return res
-      .status(statusCode)
-      .json({
-        success: false,
-        error: {
-          code:
-            statusCode === 402
-              ? "INSUFFICIENT_CREDITS"
-              : statusCode === 400
-                ? "VALIDATION_ERROR"
-                : "INTERVIEW_GENERATION_FAILED",
-          message:
-            statusCode >= 500 ? "Interview generation failed." : error.message,
-        },
-        requestId: req.id,
-      });
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code:
+          statusCode === 402
+            ? "INSUFFICIENT_CREDITS"
+            : statusCode === 400
+              ? "VALIDATION_ERROR"
+              : "INTERVIEW_GENERATION_FAILED",
+        message:
+          statusCode >= 500 ? "Interview generation failed." : error.message,
+      },
+      requestId: req.id,
+    });
   }
 };
 export const submitAnswer = async (req, res) => {
@@ -309,22 +308,19 @@ export const submitAnswer = async (req, res) => {
   } catch (error) {
     const statusCode =
       error.statusCode || (error.name === "ZodError" ? 400 : 500);
-    return res
-      .status(statusCode)
-      .json({
-        success: false,
-        error: {
-          code:
-            statusCode === 402
-              ? "INSUFFICIENT_CREDITS"
-              : statusCode === 400
-                ? "VALIDATION_ERROR"
-                : "ANSWER_SUBMISSION_FAILED",
-          message:
-            statusCode >= 500 ? "Unable to submit answer." : error.message,
-        },
-        requestId: req.id,
-      });
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code:
+          statusCode === 402
+            ? "INSUFFICIENT_CREDITS"
+            : statusCode === 400
+              ? "VALIDATION_ERROR"
+              : "ANSWER_SUBMISSION_FAILED",
+        message: statusCode >= 500 ? "Unable to submit answer." : error.message,
+      },
+      requestId: req.id,
+    });
   }
 };
 
@@ -413,45 +409,54 @@ export const finishInterview = async (req, res) => {
       }),
     });
   } catch (error) {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        error: {
-          code: "INTERVIEW_FINISH_FAILED",
-          message: "Unable to finish interview.",
-        },
-      });
+    return res.status(500).json({
+      success: false,
+      error: {
+        code: "INTERVIEW_FINISH_FAILED",
+        message: "Unable to finish interview.",
+      },
+    });
   }
 };
 
 export const getMyInterviews = async (req, res) => {
   try {
-    const interviews = await prisma.interview.findMany({
-      where: { userId: req.prismaUserId },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        role: true,
-        experience: true,
-        mode: true,
-        finalScore: true,
-        status: true,
-        createdAt: true,
+    const page = getPagination(req.query);
+    const where = { userId: req.prismaUserId };
+    const [interviews, total] = await Promise.all([
+      prisma.interview.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          role: true,
+          experience: true,
+          mode: true,
+          finalScore: true,
+          status: true,
+          createdAt: true,
+        },
+        skip: page.skip,
+        take: page.take,
+      }),
+      prisma.interview.count({ where }),
+    ]);
+
+    return paginatedResponse(
+      res,
+      "Interviews fetched",
+      interviews,
+      total,
+      page,
+    );
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      error: {
+        code: "INTERVIEW_LIST_FAILED",
+        message: "Unable to load interviews.",
       },
     });
-
-    return res.status(200).json(interviews);
-  } catch (error) {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        error: {
-          code: "INTERVIEW_LIST_FAILED",
-          message: "Unable to load interviews.",
-        },
-      });
   }
 };
 
@@ -518,15 +523,13 @@ export const getInterviewReport = async (req, res) => {
       }),
     });
   } catch (error) {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        error: {
-          code: "INTERVIEW_REPORT_FAILED",
-          message: "Unable to load interview report.",
-        },
-      });
+    return res.status(500).json({
+      success: false,
+      error: {
+        code: "INTERVIEW_REPORT_FAILED",
+        message: "Unable to load interview report.",
+      },
+    });
   }
 };
 
@@ -552,17 +555,31 @@ export const createInterview = asyncHandler(async (req, res) => {
   return successResponse(res, "Interview created", interview, 201);
 });
 
-export const listInterviews = asyncHandler(async (req, res) =>
-  successResponse(
-    res,
-    "Interviews fetched",
-    await prisma.interview.findMany({
+export const listInterviews = asyncHandler(async (req, res) => {
+  const page = getPagination(req.query);
+  const [interviews, total] = await Promise.all([
+    prisma.interview.findMany({
       where: userWhere(req),
-      include: { questions: true, feedback: true },
+      select: {
+        id: true,
+        role: true,
+        experience: true,
+        mode: true,
+        company: true,
+        difficulty: true,
+        status: true,
+        finalScore: true,
+        createdAt: true,
+        updatedAt: true,
+      },
       orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
     }),
-  ),
-);
+    prisma.interview.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(res, "Interviews fetched", interviews, total, page);
+});
 
 export const getInterview = asyncHandler(async (req, res) =>
   successResponse(
@@ -616,11 +633,31 @@ export const createInterviewQuestions = asyncHandler(async (req, res) => {
   );
   const [profile, skills, resume] = await Promise.all([
     prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
-    prisma.userSkill.findMany({ where: { userId: req.prismaUserId }, select: { name: true, level: true } }),
-    prisma.resume.findFirst({ where: { userId: req.prismaUserId }, orderBy: { updatedAt: "desc" }, select: { content: true } }),
+    prisma.userSkill.findMany({
+      where: { userId: req.prismaUserId },
+      select: { name: true, level: true },
+    }),
+    prisma.resume.findFirst({
+      where: { userId: req.prismaUserId },
+      orderBy: { updatedAt: "desc" },
+      select: { content: true },
+    }),
   ]);
-  const careerContext = { experience: profile?.experience, skills: [...new Set([...(profile?.techStack || []), ...skills.map((item) => item.name)])], projects: profile?.projects || [], resumeText: resume?.content?.slice(0, 12000) };
-  const ai = await generateInterviewQuestionsAI({ ...interview, careerContext });
+  const careerContext = {
+    experience: profile?.experience,
+    skills: [
+      ...new Set([
+        ...(profile?.techStack || []),
+        ...skills.map((item) => item.name),
+      ]),
+    ],
+    projects: profile?.projects || [],
+    resumeText: resume?.content?.slice(0, 12000),
+  };
+  const ai = await generateInterviewQuestionsAI({
+    ...interview,
+    careerContext,
+  });
   await consumeCredits({
     userId: req.prismaUserId,
     featureName: "INTERVIEW_QUESTIONS",

@@ -16,6 +16,10 @@ export default function AdminUserDirectory({
   apiError,
   apiSyncedAt,
   isApiLoading,
+  usersTotal,
+  usersHasMore,
+  loadingMoreUsers,
+  onLoadMoreUsers,
   onBack,
   onLogout,
   onSelectUser,
@@ -74,7 +78,7 @@ export default function AdminUserDirectory({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 className="input-field p-3 pl-11"
-                placeholder="Search users, roles, plans..."
+                placeholder="Search loaded users, roles, plans..."
               />
             </label>
           </div>
@@ -137,6 +141,22 @@ export default function AdminUserDirectory({
                 ))
               )}
             </div>
+          </div>
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-500">
+              Loaded {users.length} of {usersTotal} users. Search covers the
+              users loaded so far.
+            </p>
+            {usersHasMore && (
+              <button
+                type="button"
+                onClick={onLoadMoreUsers}
+                disabled={loadingMoreUsers}
+                className="btn-secondary px-4 py-2"
+              >
+                {loadingMoreUsers ? "Loading users…" : "Load more users"}
+              </button>
+            )}
           </div>
         </section>
       </div>

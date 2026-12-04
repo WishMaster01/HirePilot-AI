@@ -55,10 +55,19 @@ export const getCareerProfile = asyncHandler(async (req, res) => {
   return successResponse(res, "Career profile fetched", profile);
 });
 
-const scoreCard = (score, evidence, explanation, recommendation, nextAction, source = "ALGORITHMIC") => ({
+const scoreCard = (
+  score,
+  evidence,
+  explanation,
+  recommendation,
+  nextAction,
+  source = "ALGORITHMIC",
+) => ({
   score: evidence.length ? score : null,
   evidence,
-  explanation: evidence.length ? explanation : "Not enough saved activity to calculate this score yet.",
+  explanation: evidence.length
+    ? explanation
+    : "Not enough saved activity to calculate this score yet.",
   recommendation,
   nextAction,
   source,
@@ -66,28 +75,163 @@ const scoreCard = (score, evidence, explanation, recommendation, nextAction, sou
 
 export const getCareerIntelligence = asyncHandler(async (req, res) => {
   const userId = req.prismaUserId;
-  const [user, profile, resumes, interviews, dsa, submissions, projects, placements, skills] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, createdAt: true } }),
-    prisma.careerProfile.findUnique({ where: { userId } }),
-    prisma.resume.findMany({ where: { userId }, include: { analyses: { orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: { createdAt: "desc" } }),
-    prisma.interview.findMany({ where: { userId }, include: { feedback: true }, orderBy: { createdAt: "desc" } }),
-    prisma.dSAAssessment.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 100 }),
-    prisma.codingSubmission.findMany({ where: { userId }, select: { id: true, score: true, language: true, topic: true, timeSpentSeconds: true, mistakes: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 100 }),
-    prisma.projectAnalysis.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 100 }),
-    prisma.placementApplication.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
-    prisma.userSkill.findMany({ where: { userId }, orderBy: { name: "asc" } }),
+  const [
+    user,
+    profile,
+    resumes,
+    interviews,
+    dsa,
+    submissions,
+    projects,
+    placements,
+    placementStatusCounts,
+    skills,
+  ] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        _count: {
+          select: {
+            resumes: true,
+            interviews: true,
+            dsaAssessments: true,
+            codingSubmissions: true,
+            projectAnalyses: true,
+            placementApplications: true,
+          },
+        },
+      },
+    }),
+    prisma.careerProfile.findUnique({
+      where: { userId },
+      select: {
+        education: true,
+        techStack: true,
+        projects: true,
+        experience: true,
+        interests: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.resume.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        title: true,
+        fileName: true,
+        fileSize: true,
+        createdAt: true,
+        updatedAt: true,
+        analyses: {
+          select: { score: true, suggestions: true, createdAt: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    prisma.interview.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        createdAt: true,
+        feedback: { select: { finalScore: true }, take: 10 },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
+    prisma.dSAAssessment.findMany({
+      where: { userId },
+      select: { topic: true, score: true, weaknesses: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.codingSubmission.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        score: true,
+        language: true,
+        topic: true,
+        timeSpentSeconds: true,
+        mistakes: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.projectAnalysis.findMany({
+      where: { userId },
+      select: { id: true, architectureReview: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
+    prisma.placementApplication.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        company: true,
+        role: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.placementApplication.groupBy({
+      by: ["status"],
+      where: { userId },
+      _count: { _all: true },
+    }),
+    prisma.userSkill.findMany({
+      where: { userId },
+      select: { name: true, level: true, source: true },
+      orderBy: { name: "asc" },
+      take: 200,
+    }),
   ]);
   const latestResume = resumes[0];
   const latestResumeAnalysis = latestResume?.analyses?.[0];
   const resumeAlgorithm = latestResumeAnalysis?.suggestions?.algorithmAnalysis;
-  const resumeScore = resumeAlgorithm?.keywordScore ?? resumeAlgorithm?.atsScore;
+  const resumeScore =
+    resumeAlgorithm?.keywordScore ?? resumeAlgorithm?.atsScore;
   const feedback = interviews.flatMap((item) => item.feedback || []);
-  const averageInterviewScore = feedback.length ? Math.round(feedback.reduce((sum, item) => sum + (item.finalScore || 0), 0) / feedback.length) : null;
-  const reviewedSubmissions = submissions.filter((item) => Number.isFinite(item.score));
-  const dsaScores = [...dsa.map((item) => item.score), ...reviewedSubmissions.map((item) => item.score)];
-  const averageDsa = dsaScores.length ? Math.round(dsaScores.reduce((sum, score) => sum + score, 0) / dsaScores.length) : null;
-  const projectEvidence = projects.map((item) => item.architectureReview?.algorithmAnalysis?.architectureScore).filter(Number.isFinite);
-  const projectScore = projectEvidence.length ? Math.round(projectEvidence.reduce((sum, value) => sum + value, 0) / projectEvidence.length) : null;
+  const averageInterviewScore = feedback.length
+    ? Math.round(
+        feedback.reduce((sum, item) => sum + (item.finalScore || 0), 0) /
+          feedback.length,
+      )
+    : null;
+  const reviewedSubmissions = submissions.filter((item) =>
+    Number.isFinite(item.score),
+  );
+  const dsaScores = [
+    ...dsa.map((item) => item.score),
+    ...reviewedSubmissions.map((item) => item.score),
+  ];
+  const averageDsa = dsaScores.length
+    ? Math.round(
+        dsaScores.reduce((sum, score) => sum + score, 0) / dsaScores.length,
+      )
+    : null;
+  const projectEvidence = projects
+    .map(
+      (item) => item.architectureReview?.algorithmAnalysis?.architectureScore,
+    )
+    .filter(Number.isFinite);
+  const projectScore = projectEvidence.length
+    ? Math.round(
+        projectEvidence.reduce((sum, value) => sum + value, 0) /
+          projectEvidence.length,
+      )
+    : null;
   const data = {
     user,
     profile,
@@ -98,38 +242,196 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
     projects,
     placements,
     placementMetrics: {
-      applications: placements.length,
-      interviewConversion: placements.length ? Math.round((placements.filter((item) => ["INTERVIEW", "OFFER"].includes(item.status)).length / placements.length) * 100) : null,
-      offerRate: placements.length ? Math.round((placements.filter((item) => item.status === "OFFER").length / placements.length) * 100) : null,
-      responseRate: placements.length ? Math.round((placements.filter((item) => item.status !== "APPLIED").length / placements.length) * 100) : null,
-      rejectionRate: placements.length ? Math.round((placements.filter((item) => item.status === "REJECTED").length / placements.length) * 100) : null,
+      applications: user?._count.placementApplications || 0,
+      interviewConversion: user?._count.placementApplications
+        ? Math.round(
+            (placementStatusCounts
+              .filter((item) =>
+                ["INTERVIEW", "TECHNICAL", "HR", "OFFER"].includes(item.status),
+              )
+              .reduce((sum, item) => sum + item._count._all, 0) /
+              user._count.placementApplications) *
+              100,
+          )
+        : null,
+      offerRate: user?._count.placementApplications
+        ? Math.round(
+            ((placementStatusCounts.find((item) => item.status === "OFFER")
+              ?._count._all || 0) /
+              user._count.placementApplications) *
+              100,
+          )
+        : null,
+      responseRate: user?._count.placementApplications
+        ? Math.round(
+            ((user._count.placementApplications -
+              (placementStatusCounts.find((item) => item.status === "APPLIED")
+                ?._count._all || 0)) /
+              user._count.placementApplications) *
+              100,
+          )
+        : null,
+      rejectionRate: user?._count.placementApplications
+        ? Math.round(
+            ((placementStatusCounts.find((item) => item.status === "REJECTED")
+              ?._count._all || 0) /
+              user._count.placementApplications) *
+              100,
+          )
+        : null,
       source: "ALGORITHMIC",
     },
     skills,
   };
-  const profileFields = [profile?.education, profile?.experience, profile?.techStack?.length, profile?.projects?.length, profile?.interests?.length, skills.length].filter(Boolean).length;
+  const profileFields = [
+    profile?.education,
+    profile?.experience,
+    profile?.techStack?.length,
+    profile?.projects?.length,
+    profile?.interests?.length,
+    skills.length,
+  ].filter(Boolean).length;
   const cards = {
-    technicalSkills: scoreCard(null, skills.map((item) => `${item.name}${item.level ? ` (${item.level})` : ""}`), "Skills are saved, but no proficiency or target-role evidence is available to calculate a defensible score.", "Record proficiency and add target roles with required skills.", "Update skills and target roles"),
-    dsa: scoreCard(averageDsa, [...dsa.map((item) => `${item.topic}: ${item.score}/100 assessment`), ...reviewedSubmissions.map((item) => `${item.topic || item.language} code review: ${item.score}/100`), ...submissions.filter((item) => !Number.isFinite(item.score)).map((item) => `${item.topic || item.language} attempt saved, not yet reviewed`)], "Average of saved AI evaluated assessments and code reviews. Unreviewed attempts are listed as activity, not scored.", "Review saved attempts and practice the topics where scored history is weaker.", "Submit code for review or complete a DSA assessment", "AI_GENERATED"),
-    resume: scoreCard(resumeScore ?? null, latestResumeAnalysis && resumeAlgorithm ? [`${latestResume.title}: ${resumeAlgorithm.matchedKeywords?.length || 0} matched target keywords`] : [], "Algorithmically calculated keyword coverage from the latest saved analysis and its target keywords.", "Run analysis against a specific job description to measure relevant keyword coverage.", "Analyze a resume against a target role"),
-    projects: scoreCard(projectScore, projectEvidence.map((value) => `Repository architecture checklist: ${value}/100`), "Algorithmic score from saved file structure evidence; AI review scores are not substituted.", "Add project structure and address detected architecture gaps.", "Analyze a project"),
-    interview: scoreCard(averageInterviewScore, feedback.map((item) => `Interview feedback: ${item.finalScore ?? "scored"}`), "Average of persisted AI interview feedback scores.", "Use feedback weaknesses to choose your next practice session.", "Complete an interview and request feedback", "AI_GENERATED"),
-    profileCompleteness: scoreCard(Math.round((profileFields / 6) * 100), [profile?.education && "education saved", profile?.experience && "experience saved", skills.length && `${skills.length} skills saved`, profile?.projects?.length && `${profile.projects.length} projects saved`, profile?.interests?.length && "interests saved"].filter(Boolean), "Counts populated profile sections and saved skills; it measures completeness, not ability.", "Fill the missing profile sections to personalize recommendations.", "Complete your Career Profile"),
-    jobReadiness: scoreCard(null, [], "No validated job readiness formula is available yet; this is withheld rather than guessed.", "Build evidence across your profile, resume, projects, and interview practice.", "Add profile information and complete your first analysis"),
+    technicalSkills: scoreCard(
+      null,
+      skills.map(
+        (item) => `${item.name}${item.level ? ` (${item.level})` : ""}`,
+      ),
+      "Skills are saved, but no proficiency or target-role evidence is available to calculate a defensible score.",
+      "Record proficiency and add target roles with required skills.",
+      "Update skills and target roles",
+    ),
+    dsa: scoreCard(
+      averageDsa,
+      [
+        ...dsa.map((item) => `${item.topic}: ${item.score}/100 assessment`),
+        ...reviewedSubmissions.map(
+          (item) =>
+            `${item.topic || item.language} code review: ${item.score}/100`,
+        ),
+        ...submissions
+          .filter((item) => !Number.isFinite(item.score))
+          .map(
+            (item) =>
+              `${item.topic || item.language} attempt saved, not yet reviewed`,
+          ),
+      ],
+      "Average of saved AI evaluated assessments and code reviews. Unreviewed attempts are listed as activity, not scored.",
+      "Review saved attempts and practice the topics where scored history is weaker.",
+      "Submit code for review or complete a DSA assessment",
+      "AI_GENERATED",
+    ),
+    resume: scoreCard(
+      resumeScore ?? null,
+      latestResumeAnalysis && resumeAlgorithm
+        ? [
+            `${latestResume.title}: ${resumeAlgorithm.matchedKeywords?.length || 0} matched target keywords`,
+          ]
+        : [],
+      "Algorithmically calculated keyword coverage from the latest saved analysis and its target keywords.",
+      "Run analysis against a specific job description to measure relevant keyword coverage.",
+      "Analyze a resume against a target role",
+    ),
+    projects: scoreCard(
+      projectScore,
+      projectEvidence.map(
+        (value) => `Repository architecture checklist: ${value}/100`,
+      ),
+      "Algorithmic score from saved file structure evidence; AI review scores are not substituted.",
+      "Add project structure and address detected architecture gaps.",
+      "Analyze a project",
+    ),
+    interview: scoreCard(
+      averageInterviewScore,
+      feedback.map(
+        (item) => `Interview feedback: ${item.finalScore ?? "scored"}`,
+      ),
+      "Average of persisted AI interview feedback scores.",
+      "Use feedback weaknesses to choose your next practice session.",
+      "Complete an interview and request feedback",
+      "AI_GENERATED",
+    ),
+    profileCompleteness: scoreCard(
+      Math.round((profileFields / 6) * 100),
+      [
+        profile?.education && "education saved",
+        profile?.experience && "experience saved",
+        skills.length && `${skills.length} skills saved`,
+        profile?.projects?.length &&
+          `${profile.projects.length} projects saved`,
+        profile?.interests?.length && "interests saved",
+      ].filter(Boolean),
+      "Counts populated profile sections and saved skills; it measures completeness, not ability.",
+      "Fill the missing profile sections to personalize recommendations.",
+      "Complete your Career Profile",
+    ),
+    jobReadiness: scoreCard(
+      null,
+      [],
+      "No validated job readiness formula is available yet; this is withheld rather than guessed.",
+      "Build evidence across your profile, resume, projects, and interview practice.",
+      "Add profile information and complete your first analysis",
+    ),
   };
-  const readinessEvidence = [cards.dsa, cards.resume, cards.projects, cards.interview].filter((card) => card.score !== null);
-  const jobReadinessScore = readinessEvidence.length >= 2 ? Math.round(readinessEvidence.reduce((sum, card) => sum + card.score, 0) / readinessEvidence.length) : null;
-  cards.jobReadiness = scoreCard(jobReadinessScore, readinessEvidence.map((card) => `${card.source}: ${card.explanation}`), "Average of at least two saved DSA, resume, project, or interview measures. Missing measures are excluded.", "Improve the lowest evidence-backed area and build evidence in missing areas.", "Review the lowest scored dimension and its next action", "HYBRID");
+  const readinessEvidence = [
+    cards.dsa,
+    cards.resume,
+    cards.projects,
+    cards.interview,
+  ].filter((card) => card.score !== null);
+  const jobReadinessScore =
+    readinessEvidence.length >= 2
+      ? Math.round(
+          readinessEvidence.reduce((sum, card) => sum + card.score, 0) /
+            readinessEvidence.length,
+        )
+      : null;
+  cards.jobReadiness = scoreCard(
+    jobReadinessScore,
+    readinessEvidence.map((card) => `${card.source}: ${card.explanation}`),
+    "Average of at least two saved DSA, resume, project, or interview measures. Missing measures are excluded.",
+    "Improve the lowest evidence-backed area and build evidence in missing areas.",
+    "Review the lowest scored dimension and its next action",
+    "HYBRID",
+  );
   const dna = {
     targetRoles: profile?.interests || [],
     education: profile?.education || null,
     experience: profile?.experience || null,
-    skills: [...new Map([...skills.map((item) => [item.name.toLowerCase(), { name: item.name, level: item.level, source: item.source }]), ...(profile?.techStack || []).map((name) => [name.toLowerCase(), { name, level: null, source: "career profile" }])]).values()],
+    skills: [
+      ...new Map([
+        ...skills.map((item) => [
+          item.name.toLowerCase(),
+          { name: item.name, level: item.level, source: item.source },
+        ]),
+        ...(profile?.techStack || []).map((name) => [
+          name.toLowerCase(),
+          { name, level: null, source: "career profile" },
+        ]),
+      ]).values(),
+    ],
     projects: profile?.projects || [],
-    evidence: { resumes: resumes.length, interviews: interviews.length, dsaAssessments: dsa.length, reviewedSubmissions: submissions.length, projectAnalyses: projects.length, applications: placements.length },
+    evidence: {
+      resumes: user?._count.resumes || 0,
+      interviews: user?._count.interviews || 0,
+      dsaAssessments: user?._count.dsaAssessments || 0,
+      reviewedSubmissions: user?._count.codingSubmissions || 0,
+      projectAnalyses: user?._count.projectAnalyses || 0,
+      applications: user?._count.placementApplications || 0,
+    },
     updatedAt: profile?.updatedAt || null,
   };
-  return successResponse(res, "Career intelligence fetched", { data, dna, dimensions: cards, readiness: { score: jobReadinessScore, source: "HYBRID", explanation: "Average of at least two evidence-backed DSA, resume, project, or interview measures. Missing dimensions are excluded; profile completeness is reported separately." } });
+  return successResponse(res, "Career intelligence fetched", {
+    data,
+    dna,
+    dimensions: cards,
+    readiness: {
+      score: jobReadinessScore,
+      source: "HYBRID",
+      explanation:
+        "Average of at least two evidence-backed DSA, resume, project, or interview measures. Missing dimensions are excluded; profile completeness is reported separately.",
+    },
+  });
 });
 
 export const updateCareerProfile = asyncHandler(async (req, res) => {

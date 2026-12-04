@@ -13,6 +13,7 @@ import {
   rewriteResumeAI,
 } from "../../services/ai/resumeAI.service.js";
 import { callAIJson } from "../../services/ai/baseAI.service.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 import {
   calculateATSScore,
@@ -82,11 +83,23 @@ export const createResumeAnalysis = async (
     ? body.targetKeywords.join(", ")
     : body.targetKeywords || body.jobDescription;
   const ai = await aiFactory({ content: resume.content, targetKeywords });
-  const extracted = await callAIJson({ system: "Extract only career facts explicitly present. Do not infer skills. Return current role, experience, projects and skills.", user: resume.content.slice(0, 30000), schemaName: "resumeExtraction" });
-  const algorithmAnalysis = body.jobDescription || targetKeywords
-    ? calculateATSScore(resume.content || "", body.jobDescription || targetKeywords)
-    : null;
-  if (algorithmAnalysis) algorithmAnalysis.resumeKeywordFrequency = extractKeywordFrequency(resume.content || "");
+  const extracted = await callAIJson({
+    system:
+      "Extract only career facts explicitly present. Do not infer skills. Return current role, experience, projects and skills.",
+    user: resume.content.slice(0, 30000),
+    schemaName: "resumeExtraction",
+  });
+  const algorithmAnalysis =
+    body.jobDescription || targetKeywords
+      ? calculateATSScore(
+          resume.content || "",
+          body.jobDescription || targetKeywords,
+        )
+      : null;
+  if (algorithmAnalysis)
+    algorithmAnalysis.resumeKeywordFrequency = extractKeywordFrequency(
+      resume.content || "",
+    );
   await consumeCredits({
     userId: req.prismaUserId,
     featureName,
@@ -96,14 +109,27 @@ export const createResumeAnalysis = async (
     model: ai.model,
     requestId: req.id,
     latencyMs: (ai.latencyMs || 0) + (extracted.latencyMs || 0),
-    estimatedCostUsd: ai.estimatedCostUsd == null || extracted.estimatedCostUsd == null ? undefined : ai.estimatedCostUsd + extracted.estimatedCostUsd,
+    estimatedCostUsd:
+      ai.estimatedCostUsd == null || extracted.estimatedCostUsd == null
+        ? undefined
+        : ai.estimatedCostUsd + extracted.estimatedCostUsd,
     metadata: { resumeId: resume.id },
   });
   await syncCareerDNA(req.prismaUserId, extracted.data);
   if (type === "REWRITE" && ai.data.rewrittenContent) {
     await prisma.$transaction(async (tx) => {
-      await tx.resumeVersion.create({ data: { resumeId: resume.id, title: resume.title, content: resume.content, reason: "Before AI rewrite" } });
-      await tx.resume.updateMany({ where: { id: resume.id, userId: req.prismaUserId }, data: { content: ai.data.rewrittenContent } });
+      await tx.resumeVersion.create({
+        data: {
+          resumeId: resume.id,
+          title: resume.title,
+          content: resume.content,
+          reason: "Before AI rewrite",
+        },
+      });
+      await tx.resume.updateMany({
+        where: { id: resume.id, userId: req.prismaUserId },
+        data: { content: ai.data.rewrittenContent },
+      });
     });
   }
   return prisma.resumeAnalysis.create({
@@ -116,18 +142,56 @@ export const createResumeAnalysis = async (
       missingProjects: ai.data.missingProjects || [],
       certifications: ai.data.certifications || [],
       rewrittenContent: ai.data.rewrittenContent,
-      suggestions: { ...(ai.data.suggestions || ai.data), algorithmAnalysis, aiAnalysis: ai.data },
+      suggestions: {
+        ...(ai.data.suggestions || ai.data),
+        algorithmAnalysis,
+        aiAnalysis: ai.data,
+      },
     },
   });
 };
 
-const syncCareerDNA = async (userId, extracted) => prisma.$transaction(async (tx) => {
-  const existing = await tx.careerProfile.findUnique({ where: { userId }, select: { techStack: true, projects: true, experience: true } });
-  const techStack = [...new Set([...(existing?.techStack || []), ...(extracted.skills || [])])];
-  const projects = [...new Set([...(existing?.projects || []), ...(extracted.projects || [])])];
-  await tx.userSkill.createMany({ data: (extracted.skills || []).map((name) => ({ userId, name, source: "resume" })), skipDuplicates: true });
-  return tx.careerProfile.upsert({ where: { userId }, update: { techStack, projects, ...(extracted.experience && !existing?.experience ? { experience: extracted.experience } : {}) }, create: { userId, techStack, projects, interests: [], experience: extracted.experience } });
-});
+const syncCareerDNA = async (userId, extracted) =>
+  prisma.$transaction(async (tx) => {
+    const existing = await tx.careerProfile.findUnique({
+      where: { userId },
+      select: { techStack: true, projects: true, experience: true },
+    });
+    const techStack = [
+      ...new Set([...(existing?.techStack || []), ...(extracted.skills || [])]),
+    ];
+    const projects = [
+      ...new Set([
+        ...(existing?.projects || []),
+        ...(extracted.projects || []),
+      ]),
+    ];
+    await tx.userSkill.createMany({
+      data: (extracted.skills || []).map((name) => ({
+        userId,
+        name,
+        source: "resume",
+      })),
+      skipDuplicates: true,
+    });
+    return tx.careerProfile.upsert({
+      where: { userId },
+      update: {
+        techStack,
+        projects,
+        ...(extracted.experience && !existing?.experience
+          ? { experience: extracted.experience }
+          : {}),
+      },
+      create: {
+        userId,
+        techStack,
+        projects,
+        interests: [],
+        experience: extracted.experience,
+      },
+    });
+  });
 
 export const createResume = asyncHandler(async (req, res) => {
   if (!req.file)
@@ -147,7 +211,8 @@ export const createResume = asyncHandler(async (req, res) => {
   let content = body.content || "";
   if (extension === ".pdf" && req.file.mimetype === "application/pdf") {
     const bytes = await fs.readFile(req.file.path);
-    const document = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+    const document = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) })
+      .promise;
     const pages = [];
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
@@ -158,32 +223,88 @@ export const createResume = asyncHandler(async (req, res) => {
   } else if (extension === ".txt" && req.file.mimetype === "text/plain") {
     content = (await fs.readFile(req.file.path, "utf8")).slice(0, 100000);
   } else if (!content) {
-    throw Object.assign(new Error("Upload a text based PDF or plain text resume, or provide extracted text."), { statusCode: 400 });
+    throw Object.assign(
+      new Error(
+        "Upload a text based PDF or plain text resume, or provide extracted text.",
+      ),
+      { statusCode: 400 },
+    );
   }
-  if (!content.trim()) throw Object.assign(new Error("The uploaded resume contains no extractable text."), { statusCode: 400 });
+  if (!content.trim())
+    throw Object.assign(
+      new Error("The uploaded resume contains no extractable text."),
+      { statusCode: 400 },
+    );
   const extracted = await callAIJson({
-    system: "Extract only career facts explicitly present in this resume. Never infer proficiency or invent details. Return role, experience, projects and skills.",
+    system:
+      "Extract only career facts explicitly present in this resume. Never infer proficiency or invent details. Return role, experience, projects and skills.",
     user: content.slice(0, 30000),
     schemaName: "resumeExtraction",
   });
   const resume = await prisma.$transaction(async (tx) => {
     const createdResume = await tx.resume.create({
-      data: { ...body, content: content.slice(0, 100000), userId: req.prismaUserId, fileName: req.file.filename, fileType: req.file.mimetype, fileSize: req.file.size, fileUrl: req.file.filename },
+      data: {
+        ...body,
+        content: content.slice(0, 100000),
+        userId: req.prismaUserId,
+        fileName: req.file.filename,
+        fileType: req.file.mimetype,
+        fileSize: req.file.size,
+        fileUrl: req.file.filename,
+      },
     });
     return createdResume;
   });
-  await consumeCredits({ userId: req.prismaUserId, featureName: "RESUME_ANALYZE", credits: CREDIT_COSTS.RESUME_ANALYZE, tokensUsed: extracted.tokensUsed, provider: extracted.provider, model: extracted.model, requestId: req.id, latencyMs: extracted.latencyMs, estimatedCostUsd: extracted.estimatedCostUsd, metadata: { stage: "resume_extraction" } });
+  await consumeCredits({
+    userId: req.prismaUserId,
+    featureName: "RESUME_ANALYZE",
+    credits: CREDIT_COSTS.RESUME_ANALYZE,
+    tokensUsed: extracted.tokensUsed,
+    provider: extracted.provider,
+    model: extracted.model,
+    requestId: req.id,
+    latencyMs: extracted.latencyMs,
+    estimatedCostUsd: extracted.estimatedCostUsd,
+    metadata: { stage: "resume_extraction" },
+  });
   await syncCareerDNA(req.prismaUserId, extracted.data);
   return successResponse(res, "Resume created", resume, 201);
 });
 
 export const listResumes = asyncHandler(async (req, res) => {
-  const resumes = await prisma.resume.findMany({
-    where: userWhere(req),
-    include: { analyses: { orderBy: { createdAt: "desc" }, take: 1 }, _count: { select: { versions: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  return successResponse(res, "Resumes fetched", resumes);
+  const page = getPagination(req.query);
+  const [resumes, total] = await Promise.all([
+    prisma.resume.findMany({
+      where: userWhere(req),
+      select: {
+        id: true,
+        title: true,
+        fileName: true,
+        fileType: true,
+        fileSize: true,
+        createdAt: true,
+        updatedAt: true,
+        analyses: {
+          select: {
+            id: true,
+            type: true,
+            score: true,
+            missingSkills: true,
+            missingKeywords: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+        _count: { select: { versions: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.resume.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(res, "Resumes fetched", resumes, total, page);
 });
 
 export const getResume = asyncHandler(async (req, res) => {
@@ -209,10 +330,24 @@ export const updateResume = asyncHandler(async (req, res) => {
   );
   if (body.content !== undefined && body.content !== current.content) {
     await prisma.$transaction(async (tx) => {
-      await tx.resumeVersion.create({ data: { resumeId: id, title: current.title, content: current.content, reason: "Before manual edit" } });
-      await tx.resume.updateMany({ where: { id, userId: req.prismaUserId }, data: body });
+      await tx.resumeVersion.create({
+        data: {
+          resumeId: id,
+          title: current.title,
+          content: current.content,
+          reason: "Before manual edit",
+        },
+      });
+      await tx.resume.updateMany({
+        where: { id, userId: req.prismaUserId },
+        data: body,
+      });
     });
-  } else await prisma.resume.updateMany({ where: { id, userId: req.prismaUserId }, data: body });
+  } else
+    await prisma.resume.updateMany({
+      where: { id, userId: req.prismaUserId },
+      data: body,
+    });
   const resume = await assertOwned("resume", id, req.prismaUserId);
   return successResponse(res, "Resume updated", resume);
 });

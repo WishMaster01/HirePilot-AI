@@ -1,39 +1,38 @@
-import React from 'react'
-import { useEffect } from 'react'
-import axios from 'axios'
-import { useDispatch } from 'react-redux'
-import { setUserData } from './redux/userSlice'
-import AppRoutes from './routes/AppRoutes'
-import { AuthProvider } from './context/AuthContext'
-import { ThemeProvider } from './context/ThemeContext'
-import { NotificationProvider } from './context/NotificationContext'
-import { ServerUrl } from './constants/api'
+import React from "react";
+import { useEffect } from "react";
+import { useDispatch } from "react-redux";
+import { setUserData } from "./redux/userSlice";
+import AppRoutes from "./routes/AppRoutes";
+import { AuthProvider } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
+import { NotificationProvider } from "./context/NotificationContext";
+import api from "./services/api";
+import AppErrorBoundary from "./components/AppErrorBoundary";
 
 function App() {
-
-  const dispatch = useDispatch()
-  useEffect(()=>{
+  const dispatch = useDispatch();
+  useEffect(() => {
     const getUser = async () => {
       try {
-        const result = await axios.get(ServerUrl + "/api/user/current-user", {withCredentials:true})
-        dispatch(setUserData(result.data))
-      } catch (error) {
-        console.log(error)
-        dispatch(setUserData(null))
+        const result = await api.get("/api/user/current-user");
+        dispatch(setUserData(result.data));
+      } catch {
+        dispatch(setUserData(null));
       }
-    }
-    getUser()
-
-  },[dispatch])
+    };
+    getUser();
+  }, [dispatch]);
   return (
     <AuthProvider>
       <ThemeProvider>
         <NotificationProvider>
-          <AppRoutes />
+          <AppErrorBoundary>
+            <AppRoutes />
+          </AppErrorBoundary>
         </NotificationProvider>
       </ThemeProvider>
     </AuthProvider>
-  )
+  );
 }
 
-export default App
+export default App;

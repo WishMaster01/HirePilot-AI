@@ -8,6 +8,7 @@ import { analyzeLinkedInAI } from "../../services/ai/linkedInAI.service.js";
 
 import { findMissingLinkedInKeywords } from "../../shared/algorithms/keywordMatching.algorithm.js";
 import { calculateLinkedInScore } from "../../shared/algorithms/weightedScoring.algorithm.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -40,18 +41,48 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
     })
     .strict()
     .parse(req.body);
-  if (![body.headline, body.about, body.profileText].some((value) => value?.trim())) throw Object.assign(new Error("Provide your headline, about section, or profile text. A profile URL is not fetched."), { statusCode: 400 });
+  if (
+    ![body.headline, body.about, body.profileText].some((value) =>
+      value?.trim(),
+    )
+  )
+    throw Object.assign(
+      new Error(
+        "Provide your headline, about section, or profile text. A profile URL is not fetched.",
+      ),
+      { statusCode: 400 },
+    );
   const [careerProfile, skills, resume] = await Promise.all([
     prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
-    prisma.userSkill.findMany({ where: { userId: req.prismaUserId }, select: { name: true } }),
-    prisma.resume.findFirst({ where: { userId: req.prismaUserId }, orderBy: { updatedAt: "desc" }, select: { content: true } }),
+    prisma.userSkill.findMany({
+      where: { userId: req.prismaUserId },
+      select: { name: true },
+    }),
+    prisma.resume.findFirst({
+      where: { userId: req.prismaUserId },
+      orderBy: { updatedAt: "desc" },
+      select: { content: true },
+    }),
   ]);
   const linkedinText = [body.headline, body.about, body.profileText]
     .filter(Boolean)
     .join(" ");
   const profileText = [linkedinText, resume?.content].filter(Boolean).join(" ");
-  const keywords = [...new Set([...(body.keywords || body.targetRoleKeywords || careerProfile?.interests || []), ...skills.map((item) => item.name)])];
-  const ai = await analyzeLinkedInAI({ ...body, profileText: profileText.slice(0, 30000), targetRoleKeywords: careerProfile?.interests || body.targetRoleKeywords || [] });
+  const keywords = [
+    ...new Set([
+      ...(body.keywords ||
+        body.targetRoleKeywords ||
+        careerProfile?.interests ||
+        []),
+      ...skills.map((item) => item.name),
+    ]),
+  ];
+  const ai = await analyzeLinkedInAI({
+    ...body,
+    profileText: profileText.slice(0, 30000),
+    targetRoleKeywords:
+      careerProfile?.interests || body.targetRoleKeywords || [],
+  });
   const algorithmAnalysis = {
     linkedInScore: calculateLinkedInScore(linkedinText, keywords),
     missingKeywords: findMissingLinkedInKeywords(linkedinText, keywords),
@@ -73,7 +104,11 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
       profileUrl: body.profileUrl,
       ...ai.data,
       recruiterVisibilityScore: algorithmAnalysis.linkedInScore,
-      suggestions: { ...(ai.data.suggestions || {}), algorithmAnalysis, aiGeneratedReview: ai.data },
+      suggestions: {
+        ...(ai.data.suggestions || {}),
+        algorithmAnalysis,
+        aiGeneratedReview: ai.data,
+      },
     },
   });
   return successResponse(
@@ -84,16 +119,34 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
   );
 });
 
-export const listLinkedInAnalyses = asyncHandler(async (req, res) =>
-  successResponse(
+export const listLinkedInAnalyses = asyncHandler(async (req, res) => {
+  const page = getPagination(req.query);
+  const [analyses, total] = await Promise.all([
+    prisma.linkedInAnalysis.findMany({
+      where: userWhere(req),
+      select: {
+        id: true,
+        profileUrl: true,
+        headline: true,
+        keywords: true,
+        recruiterVisibilityScore: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.linkedInAnalysis.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(
     res,
     "LinkedIn analyses fetched",
-    await prisma.linkedInAnalysis.findMany({
-      where: userWhere(req),
-      orderBy: { createdAt: "desc" },
-    }),
-  ),
-);
+    analyses,
+    total,
+    page,
+  );
+});
 
 export const getLinkedInAnalysis = asyncHandler(async (req, res) =>
   successResponse(

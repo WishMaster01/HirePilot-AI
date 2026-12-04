@@ -5,6 +5,7 @@ import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 
 import { generateRoadmapAI } from "../../services/ai/roadmapAI.service.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 import {
   buildSkillGraph,
@@ -53,16 +54,39 @@ export const generateRoadmap = asyncHandler(async (req, res) => {
       requiredSkills: z.array(z.string().max(100)).max(200).optional(),
     })
     .strict()
-    .refine((value) => value.role || value.requiredSkills?.length, "A target role or required skills are needed.")
+    .refine(
+      (value) => value.role || value.requiredSkills?.length,
+      "A target role or required skills are needed.",
+    )
     .parse(req.body);
   const [profile, skills] = await Promise.all([
     prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
-    prisma.userSkill.findMany({ where: { userId: req.prismaUserId }, select: { name: true } }),
+    prisma.userSkill.findMany({
+      where: { userId: req.prismaUserId },
+      select: { name: true },
+    }),
   ]);
-  const knownSkills = [...new Set([...(body.knownSkills || []), ...(profile?.techStack || []), ...skills.map((item) => item.name)])];
+  const knownSkills = [
+    ...new Set([
+      ...(body.knownSkills || []),
+      ...(profile?.techStack || []),
+      ...skills.map((item) => item.name),
+    ]),
+  ];
   const role = body.role || profile?.interests?.[0];
-  if (!role) throw Object.assign(new Error("Add a target role to Career Profile before generating a roadmap."), { statusCode: 400 });
-  const ai = await generateRoadmapAI({ ...body, role, knownSkills, requiredSkills: body.requiredSkills || profile?.interests || [] });
+  if (!role)
+    throw Object.assign(
+      new Error(
+        "Add a target role to Career Profile before generating a roadmap.",
+      ),
+      { statusCode: 400 },
+    );
+  const ai = await generateRoadmapAI({
+    ...body,
+    role,
+    knownSkills,
+    requiredSkills: body.requiredSkills || profile?.interests || [],
+  });
   const skillGraph = buildSkillGraph(body.skillsWithPrerequisites || []);
   const orderedSkills = topologicalSortSkills(skillGraph);
   const algorithmAnalysis = generateLearningPath(
@@ -99,17 +123,42 @@ export const generateRoadmap = asyncHandler(async (req, res) => {
   );
 });
 
-export const listRoadmaps = asyncHandler(async (req, res) =>
-  successResponse(
-    res,
-    "Roadmaps fetched",
-    await prisma.roadmap.findMany({
+export const listRoadmaps = asyncHandler(async (req, res) => {
+  const page = getPagination(req.query, {
+    defaultPageSize: 20,
+    maxPageSize: 30,
+  });
+  const [roadmaps, total] = await Promise.all([
+    prisma.roadmap.findMany({
       where: userWhere(req),
-      include: { steps: true },
+      select: {
+        id: true,
+        role: true,
+        summary: true,
+        timeline: true,
+        progress: true,
+        createdAt: true,
+        updatedAt: true,
+        steps: {
+          select: {
+            id: true,
+            title: true,
+            order: true,
+            completed: true,
+            updatedAt: true,
+          },
+          orderBy: { order: "asc" },
+          take: 50,
+        },
+      },
       orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
     }),
-  ),
-);
+    prisma.roadmap.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(res, "Roadmaps fetched", roadmaps, total, page);
+});
 
 export const getRoadmap = asyncHandler(async (req, res) =>
   successResponse(

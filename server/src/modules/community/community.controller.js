@@ -6,6 +6,7 @@ import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 
 import { calculateModerationRisk } from "../../shared/algorithms/securityRisk.algorithm.js";
 import { rankCommunityPosts } from "../../shared/algorithms/ranking.algorithm.js";
+import { getPagination } from "../../shared/pagination.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -50,19 +51,56 @@ export const createCommunityPost = asyncHandler(async (req, res) => {
 });
 
 export const listCommunityPosts = asyncHandler(async (req, res) => {
-  const posts = await prisma.communityPost.findMany({
-    include: {
-      user: { select: { id: true, name: true } },
-      comments: { include: { user: { select: { id: true, name: true } } } },
-      reactions: { select: { id: true, type: true, userId: true } },
-    },
-    orderBy: { createdAt: "desc" },
+  const { page, pageSize, skip, take } = getPagination(req.query, {
+    defaultPageSize: 15,
+    maxPageSize: 30,
   });
-  return successResponse(
-    res,
-    "Posts fetched",
-    rankCommunityPosts(posts.map((post) => ({ ...post, likes: 0, shares: 0 }))),
+  const [posts, total] = await Promise.all([
+    prisma.communityPost.findMany({
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        category: true,
+        createdAt: true,
+        user: { select: { id: true, name: true } },
+        comments: {
+          select: {
+            id: true,
+            content: true,
+            createdAt: true,
+            user: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: "asc" },
+          take: 3,
+        },
+        reactions: {
+          select: { id: true, type: true, userId: true },
+          take: 100,
+        },
+        _count: { select: { comments: true, reactions: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip,
+      take,
+    }),
+    prisma.communityPost.count(),
+  ]);
+  const items = rankCommunityPosts(
+    posts.map((post) => ({
+      ...post,
+      commentCount: post._count.comments,
+      reactionCount: post._count.reactions,
+      likes: 0,
+      shares: 0,
+    })),
   );
+  return res.json({
+    success: true,
+    message: "Posts fetched",
+    data: items,
+    pagination: { page, pageSize, total, hasMore: page * pageSize < total },
+  });
 });
 
 export const getCommunityPost = asyncHandler(async (req, res) =>

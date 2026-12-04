@@ -5,6 +5,7 @@ import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 
 import { generatePlacementReportAI } from "../../services/ai/placementAI.service.js";
+import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 
 import {
   calculateApplicationStats,
@@ -57,16 +58,27 @@ export const createPlacement = asyncHandler(async (req, res) => {
   return successResponse(res, "Placement saved", placement, 201);
 });
 
-export const listPlacements = asyncHandler(async (req, res) =>
-  successResponse(
-    res,
-    "Placements fetched",
-    await prisma.placementApplication.findMany({
+export const listPlacements = asyncHandler(async (req, res) => {
+  const page = getPagination(req.query);
+  const [placements, total] = await Promise.all([
+    prisma.placementApplication.findMany({
       where: userWhere(req),
+      select: {
+        id: true,
+        company: true,
+        role: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+      },
       orderBy: { createdAt: "desc" },
+      skip: page.skip,
+      take: page.take,
     }),
-  ),
-);
+    prisma.placementApplication.count({ where: userWhere(req) }),
+  ]);
+  return paginatedResponse(res, "Placements fetched", placements, total, page);
+});
 
 export const getPlacement = asyncHandler(async (req, res) =>
   successResponse(

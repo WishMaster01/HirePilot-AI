@@ -2,8 +2,35 @@ import jwt from "jsonwebtoken";
 import prisma from "../config/prisma.js";
 import { errorResponse } from "../shared/apiResponse.js";
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export const isAllowedBrowserOrigin = (origin) => {
+  const allowlist = (
+    process.env.ALLOWED_ORIGINS ||
+    process.env.FRONTEND_URL ||
+    "http://localhost:5173"
+  )
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return allowlist.includes(origin);
+};
+
 const isAuth = async (req, res, next) => {
   try {
+    const origin = req.get("origin");
+    if (
+      !SAFE_METHODS.has(req.method) &&
+      origin &&
+      !isAllowedBrowserOrigin(origin)
+    ) {
+      return errorResponse(
+        res,
+        "Request origin denied",
+        "This browser origin is not allowed.",
+        403,
+      );
+    }
     let { token } = req.cookies;
 
     if (!token) {

@@ -46,15 +46,13 @@ export const loginWithPassword = async (req, res) => {
     !user.isActive ||
     !verifyPassword(password, user.passwordHash || "")
   ) {
-    return res
-      .status(401)
-      .json({
-        success: false,
-        error: {
-          code: "INVALID_CREDENTIALS",
-          message: "Email or password is incorrect.",
-        },
-      });
+    return res.status(401).json({
+      success: false,
+      error: {
+        code: "INVALID_CREDENTIALS",
+        message: "Email or password is incorrect.",
+      },
+    });
   }
   await prisma.user.update({
     where: { id: user.id },
@@ -70,6 +68,7 @@ export const logoutWithPost = async (req, res) => {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
+    path: "/",
   });
   return successResponse(res, "Logged out successfully");
 };

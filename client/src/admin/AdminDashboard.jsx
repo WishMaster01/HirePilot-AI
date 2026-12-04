@@ -179,7 +179,7 @@ function AdminDashboard() {
   }, [backendBundle]);
 
   const handleLogout = async () => {
-    await api.get("/api/auth/logout").catch(() => {});
+    await api.post("/api/auth/logout").catch(() => {});
     dispatch(setUserData(null));
     navigate("/auth");
   };
@@ -416,7 +416,7 @@ function AdminDashboard() {
                   key={feature}
                   className="min-w-0 rounded-lg border border-slate-200 p-4"
                 >
-                  <h3 className="break-words font-bold text-slate-900">
+                  <h3 className="wrap-break-word font-bold text-slate-900">
                     {feature}
                   </h3>
                   <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">

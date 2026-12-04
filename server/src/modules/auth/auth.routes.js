@@ -5,6 +5,6 @@ import isAuth from "../../middlewares/auth.middleware.js";
 const authRouter = express.Router();
 
 authRouter.post("/google", googleAuth);
-authRouter.get("/logout", isAuth, logOut);
+authRouter.post("/logout", isAuth, logOut);
 
 export default authRouter;

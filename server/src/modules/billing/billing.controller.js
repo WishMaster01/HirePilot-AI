@@ -110,13 +110,11 @@ const createRazorpayOrder = async ({ req, payload }) => {
   }
 };
 
-const activatePaidOrder = async ({
-  orderId,
-  paymentId,
-  signature,
-  verifiedBy = "client",
-}) => {
-  const payment = await prisma.payment.findFirst({
+export const activatePaidOrderWithClient = async (
+  client,
+  { orderId, paymentId, signature, verifiedBy = "client" },
+) => {
+  const payment = await client.payment.findFirst({
     where: { providerId: orderId, provider: "razorpay" },
   });
 
@@ -127,8 +125,7 @@ const activatePaidOrder = async ({
   }
 
   if (payment.status === "PAID") {
-    if (payment.providerPaymentId === paymentId || verifiedBy === "webhook")
-      return payment;
+    if (payment.providerPaymentId === paymentId) return payment;
     throw Object.assign(
       new Error("This order was already settled with another payment."),
       { statusCode: 409 },
@@ -151,7 +148,7 @@ const activatePaidOrder = async ({
   }
 
   const credits = config.credits;
-  const updatedPayment = await prisma.$transaction(async (tx) => {
+  const updatedPayment = await client.$transaction(async (tx) => {
     const claimed = await tx.payment.updateMany({
       where: { id: payment.id, status: "CREATED" },
       data: {
@@ -171,8 +168,7 @@ const activatePaidOrder = async ({
       });
       if (
         settledPayment?.status === "PAID" &&
-        (settledPayment.providerPaymentId === paymentId ||
-          verifiedBy === "webhook")
+        settledPayment.providerPaymentId === paymentId
       )
         return settledPayment;
       throw Object.assign(
@@ -203,6 +199,8 @@ const activatePaidOrder = async ({
   return updatedPayment;
 };
 
+const activatePaidOrder = (args) => activatePaidOrderWithClient(prisma, args);
+
 export const createOrder = asyncHandler(async (req, res) => {
   const payload = orderRequestSchema.parse(req.body);
   const order = await createRazorpayOrder({ req, payload });
@@ -226,23 +224,19 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     },
   });
   if (!ownedOrder)
-    return res
-      .status(404)
-      .json({
-        success: false,
-        error: { code: "NOT_FOUND", message: "Payment order not found." },
-      });
+    return res.status(404).json({
+      success: false,
+      error: { code: "NOT_FOUND", message: "Payment order not found." },
+    });
 
   if (!isValid) {
-    return res
-      .status(400)
-      .json({
-        success: false,
-        error: {
-          code: "PAYMENT_SIGNATURE_INVALID",
-          message: "Invalid Razorpay payment signature.",
-        },
-      });
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "PAYMENT_SIGNATURE_INVALID",
+        message: "Invalid Razorpay payment signature.",
+      },
+    });
   }
 
   await activatePaidOrder({
@@ -298,15 +292,13 @@ export const getCreditUsage = asyncHandler(async (req, res) =>
 export const razorpayWebhook = asyncHandler(async (req, res) => {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   if (!secret || !Buffer.isBuffer(req.body))
-    return res
-      .status(503)
-      .json({
-        success: false,
-        error: {
-          code: "WEBHOOK_UNAVAILABLE",
-          message: "Webhook is not configured.",
-        },
-      });
+    return res.status(503).json({
+      success: false,
+      error: {
+        code: "WEBHOOK_UNAVAILABLE",
+        message: "Webhook is not configured.",
+      },
+    });
   const crypto = await import("node:crypto");
   const signature = req.get("x-razorpay-signature") || "";
   const expected = crypto
@@ -318,41 +310,35 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
     expected.length !== supplied.length ||
     !crypto.timingSafeEqual(expected, supplied)
   )
-    return res
-      .status(400)
-      .json({
-        success: false,
-        error: {
-          code: "WEBHOOK_SIGNATURE_INVALID",
-          message: "Invalid webhook signature.",
-        },
-      });
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "WEBHOOK_SIGNATURE_INVALID",
+        message: "Invalid webhook signature.",
+      },
+    });
   let event;
   try {
     event = JSON.parse(req.body.toString("utf8"));
   } catch {
-    return res
-      .status(400)
-      .json({
-        success: false,
-        error: {
-          code: "WEBHOOK_PAYLOAD_INVALID",
-          message: "Invalid webhook payload.",
-        },
-      });
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "WEBHOOK_PAYLOAD_INVALID",
+        message: "Invalid webhook payload.",
+      },
+    });
   }
   if (event.event === "payment.captured") {
     const entity = event.payload?.payment?.entity;
     if (!entity?.order_id || !entity?.id)
-      return res
-        .status(400)
-        .json({
-          success: false,
-          error: {
-            code: "WEBHOOK_PAYLOAD_INVALID",
-            message: "Payment details are missing.",
-          },
-        });
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "WEBHOOK_PAYLOAD_INVALID",
+          message: "Payment details are missing.",
+        },
+      });
     const payment = await prisma.payment.findFirst({
       where: { provider: "razorpay", providerId: entity.order_id },
     });
@@ -361,15 +347,13 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
       payment.amount !== entity.amount ||
       payment.currency !== entity.currency
     )
-      return res
-        .status(400)
-        .json({
-          success: false,
-          error: {
-            code: "PAYMENT_MISMATCH",
-            message: "Payment does not match the order.",
-          },
-        });
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "PAYMENT_MISMATCH",
+          message: "Payment does not match the order.",
+        },
+      });
     await activatePaidOrder({
       orderId: entity.order_id,
       paymentId: entity.id,

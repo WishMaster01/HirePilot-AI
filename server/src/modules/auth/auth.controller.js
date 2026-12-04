@@ -96,40 +96,40 @@ export const googleAuth = async (req, res) => {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: "/",
     });
 
     const { passwordHash, ...safeUser } = user;
     return res.status(200).json({ ...safeUser, authRisk });
   } catch (error) {
     const statusCode = error.statusCode || 500;
-    return res
-      .status(statusCode)
-      .json({
-        success: false,
-        error: {
-          code:
-            statusCode >= 500
-              ? "AUTHENTICATION_FAILED"
-              : "AUTHENTICATION_ERROR",
-          message:
-            statusCode >= 500 && process.env.NODE_ENV === "production"
-              ? "Authentication failed."
-              : error.message,
-        },
-      });
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code:
+          statusCode >= 500 ? "AUTHENTICATION_FAILED" : "AUTHENTICATION_ERROR",
+        message:
+          statusCode >= 500 && process.env.NODE_ENV === "production"
+            ? "Authentication failed."
+            : error.message,
+      },
+    });
   }
 };
 
 export const logOut = async (req, res) => {
   try {
-    await res.clearCookie("token");
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    });
     return res.status(200).json({ message: "LogOut Successfully" });
   } catch (error) {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        error: { code: "LOGOUT_FAILED", message: "Unable to log out." },
-      });
+    return res.status(500).json({
+      success: false,
+      error: { code: "LOGOUT_FAILED", message: "Unable to log out." },
+    });
   }
 };

@@ -27,8 +27,20 @@ export const errorHandler = (err, req, res, next) => {
   const safeError =
     statusCode >= 500
       ? "Internal server error"
-      : (isProduction || statusCode === 404) && err.name === "ZodError"
-        ? "Invalid request"
+      : isProduction
+        ? err.name === "ZodError"
+          ? "Invalid request"
+          : statusCode === 404
+            ? "The requested resource was not found."
+            : statusCode === 403
+              ? "You do not have permission to perform this action."
+              : statusCode === 401
+                ? "Authentication is required."
+                : statusCode === 409
+                  ? "This request conflicts with the current resource state."
+                  : statusCode === 429
+                    ? "Too many requests. Please retry later."
+                    : "The request could not be completed."
         : err.message;
 
   const requestId = req.id || randomUUID();

@@ -28,7 +28,7 @@ const assertOwned = async (model, id, userId, include) => {
 };
 
 export const createVideoAnalysis = asyncHandler(async (req, res) => {
-  const body = parse(z.object({ interviewId: z.string() }), req.body);
+  const body = z.object({ interviewId: z.string() }).parse(req.body);
   const interview = await assertOwned(
     "interview",
     body.interviewId,

@@ -22,7 +22,7 @@ function Navbar() {
 
   const handleLogout = async () => {
     try {
-      await api.get("/api/auth/logout");
+      await api.post("/api/auth/logout");
       dispatch(setUserData(null));
       setShowCreditPopup(false);
       setShowUserPopup(false);

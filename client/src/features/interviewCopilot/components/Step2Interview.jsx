@@ -84,8 +84,10 @@ function Step2Interview({ interviewData, onFinish }) {
     if (recognitionRef.current && !isAIPlaying) {
       try {
         recognitionRef.current.start();
-      } catch (error) {
-        console.log(error);
+      } catch {
+        setRequestError(
+          "Microphone could not start. Check browser microphone permissions and try again.",
+        );
       }
     }
   }

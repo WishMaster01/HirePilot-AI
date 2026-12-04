@@ -56,7 +56,6 @@ function Auth({ isModel = false }) {
       );
       dispatch(setUserData(result.data));
     } catch (error) {
-      console.log(error);
       setErrorMessage(getGoogleAuthErrorMessage(error));
       dispatch(setUserData(null));
     } finally {

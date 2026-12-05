@@ -14,6 +14,7 @@ import {
   generateInterviewProgress,
 } from "../../shared/algorithms/adaptiveInterview.algorithm.js";
 import { getPagination, paginatedResponse } from "../../shared/pagination.js";
+import { recordCareerSkillEvidence } from "../careerProfile/careerDNA.service.js";
 
 export { analyzeResume } from "./resumeInterview.controller.js";
 
@@ -899,6 +900,20 @@ export const createInterviewFeedback = asyncHandler(async (req, res) => {
         raw: { ...ai.data, questionId: body.questionId },
       },
     });
+    if (Number.isFinite(ai.data.communication)) {
+      await recordCareerSkillEvidence(tx, {
+        userId: req.prismaUserId,
+        skillName: "Communication",
+        category: "SOFT_SKILL",
+        sourceType: "INTERVIEW",
+        sourceId: saved.id,
+        origin: "AI_DERIVED",
+        claim: `Interview communication evaluation scored ${ai.data.communication}/100.`,
+        qualityScore: 45,
+        strengthScore: ai.data.communication,
+        sourceUpdatedAt: saved.updatedAt,
+      });
+    }
     await tx.interview.updateMany({
       where: { id: interview.id, userId: req.prismaUserId },
       data: { finalScore: ai.data.finalScore, status: "COMPLETED" },

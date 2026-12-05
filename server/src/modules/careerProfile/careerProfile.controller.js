@@ -4,6 +4,11 @@ import asyncHandler from "../../shared/asyncHandler.js";
 import { successResponse } from "../../shared/apiResponse.js";
 import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 import { analyzeCareerProfileAI } from "../../services/ai/careerProfileAI.service.js";
+import {
+  buildCareerDNASnapshot,
+  upsertCareerProfile,
+} from "./careerDNA.service.js";
+import { careerDNAUpdateSchema } from "./careerDNA.validator.js";
 
 import {
   calculateCareerScore,
@@ -30,21 +35,11 @@ const assertOwned = async (model, id, userId, include) => {
 };
 
 export const createCareerProfile = asyncHandler(async (req, res) => {
-  const body = parse(
-    z.object({
-      education: z.string().optional(),
-      techStack: z.array(z.string()).default([]),
-      projects: z.array(z.string()).default([]),
-      experience: z.string().optional(),
-      interests: z.array(z.string()).default([]),
-    }),
-    req.body,
+  const body = careerDNAUpdateSchema.parse(req.body);
+  const profile = await prisma.$transaction(
+    (tx) => upsertCareerProfile(tx, req.prismaUserId, body),
+    { maxWait: 10000, timeout: 30000 },
   );
-  const profile = await prisma.careerProfile.upsert({
-    where: { userId: req.prismaUserId },
-    update: body,
-    create: { ...body, userId: req.prismaUserId },
-  });
   return successResponse(res, "Career profile saved", profile, 201);
 });
 
@@ -84,6 +79,7 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
     submissions,
     projects,
     placements,
+    jobs,
     placementStatusCounts,
     skills,
   ] = await Promise.all([
@@ -109,11 +105,22 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
       where: { userId },
       select: {
         education: true,
+        degree: true,
+        graduationYear: true,
+        experienceLevel: true,
+        location: true,
+        preferredLocations: true,
+        workPreference: true,
         techStack: true,
         projects: true,
         experience: true,
+        experienceOrigin: true,
         interests: true,
         updatedAt: true,
+        goals: { orderBy: [{ status: "asc" }, { updatedAt: "desc" }] },
+        targetRoles: {
+          orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+        },
       },
     }),
     prisma.resume.findMany({
@@ -140,7 +147,9 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
         id: true,
         role: true,
         status: true,
+        finalScore: true,
         createdAt: true,
+        updatedAt: true,
         feedback: { select: { finalScore: true }, take: 10 },
       },
       orderBy: { createdAt: "desc" },
@@ -148,7 +157,14 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
     }),
     prisma.dSAAssessment.findMany({
       where: { userId },
-      select: { topic: true, score: true, weaknesses: true, createdAt: true },
+      select: {
+        id: true,
+        topic: true,
+        score: true,
+        weaknesses: true,
+        createdAt: true,
+        updatedAt: true,
+      },
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
@@ -168,7 +184,13 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
     }),
     prisma.projectAnalysis.findMany({
       where: { userId },
-      select: { id: true, architectureReview: true, createdAt: true },
+      select: {
+        id: true,
+        githubUrl: true,
+        architectureReview: true,
+        createdAt: true,
+        updatedAt: true,
+      },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
@@ -185,6 +207,18 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
+    prisma.jobMatch.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        role: true,
+        company: true,
+        matchPercentage: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 100,
+    }),
     prisma.placementApplication.groupBy({
       by: ["status"],
       where: { userId },
@@ -192,7 +226,30 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
     }),
     prisma.userSkill.findMany({
       where: { userId },
-      select: { name: true, level: true, source: true },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        level: true,
+        source: true,
+        confidenceScore: true,
+        confidenceLevel: true,
+        lastValidatedAt: true,
+        trend: true,
+        evidence: {
+          select: {
+            id: true,
+            sourceType: true,
+            sourceId: true,
+            origin: true,
+            claim: true,
+            qualityScore: true,
+            strengthScore: true,
+            sourceUpdatedAt: true,
+            createdAt: true,
+          },
+        },
+      },
       orderBy: { name: "asc" },
       take: 200,
     }),
@@ -394,33 +451,17 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
     "Review the lowest scored dimension and its next action",
     "HYBRID",
   );
-  const dna = {
-    targetRoles: profile?.interests || [],
-    education: profile?.education || null,
-    experience: profile?.experience || null,
-    skills: [
-      ...new Map([
-        ...skills.map((item) => [
-          item.name.toLowerCase(),
-          { name: item.name, level: item.level, source: item.source },
-        ]),
-        ...(profile?.techStack || []).map((name) => [
-          name.toLowerCase(),
-          { name, level: null, source: "career profile" },
-        ]),
-      ]).values(),
-    ],
-    projects: profile?.projects || [],
-    evidence: {
-      resumes: user?._count.resumes || 0,
-      interviews: user?._count.interviews || 0,
-      dsaAssessments: user?._count.dsaAssessments || 0,
-      reviewedSubmissions: user?._count.codingSubmissions || 0,
-      projectAnalyses: user?._count.projectAnalyses || 0,
-      applications: user?._count.placementApplications || 0,
-    },
-    updatedAt: profile?.updatedAt || null,
-  };
+  const dna = buildCareerDNASnapshot({
+    profile,
+    skills,
+    resumes,
+    interviews,
+    dsa,
+    submissions,
+    projects,
+    jobs,
+    placements,
+  });
   return successResponse(res, "Career intelligence fetched", {
     data,
     dna,
@@ -435,29 +476,11 @@ export const getCareerIntelligence = asyncHandler(async (req, res) => {
 });
 
 export const updateCareerProfile = asyncHandler(async (req, res) => {
-  const body = parse(
-    z
-      .object({
-        education: z.string().max(10000).optional(),
-        techStack: z.array(z.string().max(100)).max(100).optional(),
-        projects: z.array(z.string().max(2000)).max(100).optional(),
-        experience: z.string().max(20000).optional(),
-        interests: z.array(z.string().max(200)).max(100).optional(),
-      })
-      .strict(),
-    req.body,
+  const body = careerDNAUpdateSchema.parse(req.body);
+  const profile = await prisma.$transaction(
+    (tx) => upsertCareerProfile(tx, req.prismaUserId, body),
+    { maxWait: 10000, timeout: 30000 },
   );
-  const profile = await prisma.careerProfile.upsert({
-    where: { userId: req.prismaUserId },
-    update: body,
-    create: {
-      ...body,
-      userId: req.prismaUserId,
-      techStack: body.techStack || [],
-      projects: body.projects || [],
-      interests: body.interests || [],
-    },
-  });
   return successResponse(res, "Career profile updated", profile);
 });
 
@@ -492,34 +515,27 @@ export const analyzeCareerProfile = asyncHandler(async (req, res) => {
     latencyMs: ai.latencyMs,
     estimatedCostUsd: ai.estimatedCostUsd,
   });
-  const updated = await prisma.careerProfile.upsert({
-    where: { userId: req.prismaUserId },
-    update: {
-      ...(!profile ? body : {}),
-      careerScore: ai.data.careerScore ?? algorithmAnalysis.careerScore,
-      strengthScore: ai.data.strengthScore,
-      weaknessAnalysis: ai.data.weaknessAnalysis,
-      employabilityScore:
-        ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
-      readinessScore: ai.data.readinessScore,
-      analysis: { aiAnalysis: ai.data, algorithmAnalysis },
+  const updated = await prisma.$transaction(
+    async (tx) => {
+      // When analysis creates a profile for the first time, persist it through
+      // the Career DNA domain service so declared skills and target roles receive
+      // the same evidence links as edits made through the profile APIs.
+      await upsertCareerProfile(tx, req.prismaUserId, profile ? {} : body);
+      return tx.careerProfile.update({
+        where: { userId: req.prismaUserId },
+        data: {
+          careerScore: ai.data.careerScore ?? algorithmAnalysis.careerScore,
+          strengthScore: ai.data.strengthScore,
+          weaknessAnalysis: ai.data.weaknessAnalysis,
+          employabilityScore:
+            ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
+          readinessScore: ai.data.readinessScore,
+          analysis: { aiAnalysis: ai.data, algorithmAnalysis },
+        },
+      });
     },
-    create: {
-      userId: req.prismaUserId,
-      techStack: body.techStack || [],
-      projects: body.projects || [],
-      interests: body.interests || [],
-      education: body.education,
-      experience: body.experience,
-      careerScore: ai.data.careerScore ?? algorithmAnalysis.careerScore,
-      strengthScore: ai.data.strengthScore,
-      weaknessAnalysis: ai.data.weaknessAnalysis,
-      employabilityScore:
-        ai.data.employabilityScore ?? algorithmAnalysis.employabilityScore,
-      readinessScore: ai.data.readinessScore,
-      analysis: { aiAnalysis: ai.data, algorithmAnalysis },
-    },
-  });
+    { maxWait: 10000, timeout: 30000 },
+  );
   return successResponse(res, "Career profile analyzed", {
     ...updated,
     algorithmAnalysis,

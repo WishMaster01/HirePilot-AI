@@ -67,6 +67,50 @@ enum PlacementStatus {
   REJECTED
 }
 
+enum CareerConfidence {
+  HIGH
+  MEDIUM
+  LOW
+  UNKNOWN
+}
+
+enum SkillTrend {
+  IMPROVING
+  STABLE
+  DECLINING
+  UNKNOWN
+}
+
+enum SkillEvidenceSource {
+  USER_PROFILE
+  RESUME
+  PROJECT
+  INTERVIEW
+  DSA
+  JOB_REQUIREMENT
+  PLACEMENT_OUTCOME
+}
+
+enum CareerDataOrigin {
+  USER_PROVIDED
+  DETERMINISTIC
+  AI_DERIVED
+  HYBRID
+}
+
+enum CareerGoalType {
+  SHORT_TERM
+  LONG_TERM
+  OTHER
+}
+
+enum CareerGoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
+
 model User {
   id                    String                 @id @default(cuid())
   name                  String
@@ -82,6 +126,7 @@ model User {
   careerRecommendations CareerRecommendation[]
   skills                Skill[]
   userSkills            UserSkill[]
+  careerSkillEvidence   CareerSkillEvidence[]
   resumes               Resume[]
   jobMatches            JobMatch[]
   jobListings           JobListing[]
@@ -138,7 +183,14 @@ model CareerProfile {
   techStack          String[]
   projects           String[]
   experience         String?
+  experienceOrigin   CareerDataOrigin @default(USER_PROVIDED)
   interests          String[]
+  degree             String?
+  graduationYear     Int?
+  experienceLevel    String?
+  location           String?
+  preferredLocations String[] @default([])
+  workPreference     String?
   careerScore        Int?
   strengthScore      Int?
   weaknessAnalysis   Json?
@@ -147,6 +199,46 @@ model CareerProfile {
   analysis           Json?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+  goals              CareerGoal[]
+  targetRoles        CareerTargetRole[]
+}
+
+model CareerGoal {
+  id          String           @id @default(cuid())
+  profileId   String
+  profile     CareerProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  goalType    CareerGoalType   @default(OTHER)
+  title       String
+  description String?
+  targetDate  DateTime?
+  status      CareerGoalStatus @default(ACTIVE)
+  source      CareerDataOrigin @default(USER_PROVIDED)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([profileId, goalType, title])
+  @@index([profileId, status])
+}
+
+model CareerTargetRole {
+  id                    String           @id @default(cuid())
+  profileId             String
+  profile               CareerProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  roleTitle             String
+  seniority             String?
+  industry              String?
+  targetCompanies       String[]         @default([])
+  locations             String[]         @default([])
+  employmentType        String?
+  requiredSkills        String[]         @default([])
+  preferredTechnologies String[]         @default([])
+  isPrimary             Boolean          @default(false)
+  source                CareerDataOrigin @default(USER_PROVIDED)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@unique([profileId, roleTitle])
+  @@index([profileId, isPrimary])
 }
 
 model CareerScore {
@@ -172,11 +264,40 @@ model UserSkill {
   category  String?
   level     String?
   source    String?
+  confidenceScore Int?             @db.SmallInt
+  confidenceLevel CareerConfidence @default(UNKNOWN)
+  lastValidatedAt DateTime?
+  trend     SkillTrend             @default(UNKNOWN)
+  evidence  CareerSkillEvidence[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([userId, name])
+  @@unique([id, userId])
   @@index([userId])
+}
+
+model CareerSkillEvidence {
+  id              String             @id @default(cuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillId         String
+  skill           UserSkill          @relation(fields: [skillId, userId], references: [id, userId], onDelete: Cascade)
+  sourceType      SkillEvidenceSource
+  sourceId        String?
+  origin          CareerDataOrigin
+  dedupeKey       String
+  claim           String
+  qualityScore    Int                @db.SmallInt
+  strengthScore   Int?               @db.SmallInt
+  sourceUpdatedAt DateTime?
+  metadata        Json?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@unique([userId, dedupeKey])
+  @@index([skillId, createdAt])
+  @@index([userId, sourceType, sourceId])
 }
 
 model CareerRecommendation {

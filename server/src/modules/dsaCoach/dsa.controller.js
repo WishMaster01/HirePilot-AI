@@ -11,6 +11,7 @@ import {
   classifyComplexity,
   detectWeakTopics,
 } from "../../shared/algorithms/dsaProgress.algorithm.js";
+import { recordCareerSkillEvidence } from "../careerProfile/careerDNA.service.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -80,15 +81,30 @@ export const createDsaAssessment = asyncHandler(async (req, res) => {
     latencyMs: ai.latencyMs,
     estimatedCostUsd: ai.estimatedCostUsd,
   });
-  const assessment = await prisma.dSAAssessment.create({
-    data: {
+  const assessment = await prisma.$transaction(async (tx) => {
+    const saved = await tx.dSAAssessment.create({
+      data: {
+        userId: req.prismaUserId,
+        topic: ai.data.topic || body.topic || "general",
+        score: ai.data.score ?? algorithmAnalysis.dsaScore,
+        strengths: ai.data.strengths || [],
+        weaknesses: ai.data.weaknesses || algorithmAnalysis.weakTopics,
+        raw: { aiAnalysis: ai.data, algorithmAnalysis },
+      },
+    });
+    await recordCareerSkillEvidence(tx, {
       userId: req.prismaUserId,
-      topic: ai.data.topic || body.topic || "general",
-      score: ai.data.score ?? algorithmAnalysis.dsaScore,
-      strengths: ai.data.strengths || [],
-      weaknesses: ai.data.weaknesses || algorithmAnalysis.weakTopics,
-      raw: { aiAnalysis: ai.data, algorithmAnalysis },
-    },
+      skillName: saved.topic,
+      category: "DSA",
+      sourceType: "DSA",
+      sourceId: saved.id,
+      origin: "HYBRID",
+      claim: `DSA assessment in ${saved.topic} scored ${saved.score}/100.`,
+      qualityScore: 70,
+      strengthScore: saved.score,
+      sourceUpdatedAt: saved.updatedAt,
+    });
+    return saved;
   });
   return successResponse(res, "DSA assessment saved", assessment, 201);
 });
@@ -156,17 +172,31 @@ export const reviewCodingSubmission = asyncHandler(async (req, res) => {
     latencyMs: ai.latencyMs,
     estimatedCostUsd: ai.estimatedCostUsd,
   });
-  return successResponse(
-    res,
-    "Coding submission reviewed",
-    await prisma.codingSubmission.update({
+  const reviewed = await prisma.$transaction(async (tx) => {
+    const updated = await tx.codingSubmission.update({
       where: { id: submission.id },
       data: {
         score: ai.data.score,
         review: { ...(ai.data.review || ai.data), algorithmAnalysis },
       },
-    }),
-  );
+    });
+    if (updated.topic && Number.isFinite(updated.score)) {
+      await recordCareerSkillEvidence(tx, {
+        userId: req.prismaUserId,
+        skillName: updated.topic,
+        category: "DSA",
+        sourceType: "DSA",
+        sourceId: updated.id,
+        origin: "HYBRID",
+        claim: `Reviewed coding submission in ${updated.topic} scored ${updated.score}/100.`,
+        qualityScore: 75,
+        strengthScore: updated.score,
+        sourceUpdatedAt: updated.updatedAt,
+      });
+    }
+    return updated;
+  });
+  return successResponse(res, "Coding submission reviewed", reviewed);
 });
 
 export const analyzeCodeSnippet = asyncHandler(async (req, res) => {

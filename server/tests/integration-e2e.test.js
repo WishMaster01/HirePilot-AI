@@ -5,6 +5,19 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+if (process.env.NODE_ENV !== "test" || !process.env.TEST_DATABASE_URL) {
+  throw new Error(
+    "Integration tests require NODE_ENV=test and a dedicated TEST_DATABASE_URL; the regular DATABASE_URL is never used for destructive test data.",
+  );
+}
+const testDatabaseName = new URL(process.env.TEST_DATABASE_URL).pathname;
+if (!/test|e2e/i.test(testDatabaseName)) {
+  throw new Error(
+    "TEST_DATABASE_URL must point to a database whose name contains 'test' or 'e2e'.",
+  );
+}
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+
 // Raise rate limits for integration suite execution
 process.env.RATE_LIMIT_MAX = "1000";
 process.env.AUTH_RATE_LIMIT_MAX = "200";
@@ -141,6 +154,80 @@ test("Integration & E2E: auth, ownership (IDOR), admin RBAC, core journey, payme
     },
   });
   assert.ok([200, 201].includes(cpRes.status));
+
+  // Career DNA projects the profile into owned skills with source-linked evidence.
+  const dnaRes = await requestJson("/api/career/dna", { cookie: cookieA });
+  assert.equal(dnaRes.status, 200);
+  assert.equal(dnaRes.json.data.profile.education, "B.Tech CS");
+  assert.ok(
+    dnaRes.json.data.targetRoles.some(
+      (role) => role.roleTitle === "Distributed Systems",
+    ),
+  );
+  const savedSkill = dnaRes.json.data.skills.find(
+    (skill) => skill.name === "TypeScript",
+  );
+  assert.ok(
+    savedSkill?.evidence.some((item) => item.sourceType === "USER_PROFILE"),
+  );
+  assert.equal(savedSkill.confidenceLevel, "LOW");
+
+  const otherUserSkill = await requestJson(
+    `/api/career/skills/${savedSkill.id}`,
+    { cookie: cookieB },
+  );
+  assert.equal(otherUserSkill.status, 404);
+  const otherUserEvidence = await requestJson(
+    `/api/career/skills/${savedSkill.id}/evidence`,
+    { cookie: cookieB },
+  );
+  assert.equal(otherUserEvidence.status, 404);
+
+  const targetRoleRes = await requestJson("/api/career/target-role", {
+    method: "PUT",
+    cookie: cookieA,
+    body: {
+      roleTitle: "Backend Engineer",
+      seniority: "Mid-level",
+      requiredSkills: ["Node.js", "PostgreSQL"],
+      isPrimary: true,
+    },
+  });
+  assert.equal(targetRoleRes.status, 200);
+  const targetRoleId = targetRoleRes.json.data.id;
+  const targetRoleIdor = await requestJson(
+    `/api/career/target-roles/${targetRoleId}`,
+    {
+      method: "PATCH",
+      cookie: cookieB,
+      body: { roleTitle: "Attacker role", isPrimary: true },
+    },
+  );
+  assert.equal(targetRoleIdor.status, 404);
+
+  const goalsRes = await requestJson("/api/career/goals", {
+    method: "PUT",
+    cookie: cookieA,
+    body: {
+      goals: [{ goalType: "SHORT_TERM", title: "Prepare for interviews" }],
+    },
+  });
+  assert.equal(goalsRes.status, 200);
+  const goalId = goalsRes.json.data[0].id;
+  const goalIdor = await requestJson("/api/career/goals", {
+    method: "PUT",
+    cookie: cookieB,
+    body: {
+      goals: [
+        {
+          id: goalId,
+          goalType: "SHORT_TERM",
+          title: "Read another user's goal",
+        },
+      ],
+    },
+  });
+  assert.equal(goalIdor.status, 404);
 
   // Reject unsafe executable upload
   const badForm = new FormData();

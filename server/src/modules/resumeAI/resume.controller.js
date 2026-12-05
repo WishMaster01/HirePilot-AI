@@ -14,6 +14,7 @@ import {
 } from "../../services/ai/resumeAI.service.js";
 import { callAIJson } from "../../services/ai/baseAI.service.js";
 import { getPagination, paginatedResponse } from "../../shared/pagination.js";
+import { recordCareerSkillEvidence } from "../careerProfile/careerDNA.service.js";
 
 import {
   calculateATSScore,
@@ -115,7 +116,12 @@ export const createResumeAnalysis = async (
         : ai.estimatedCostUsd + extracted.estimatedCostUsd,
     metadata: { resumeId: resume.id },
   });
-  await syncCareerDNA(req.prismaUserId, extracted.data);
+  await syncCareerDNA(
+    req.prismaUserId,
+    resume.id,
+    extracted.data,
+    resume.updatedAt,
+  );
   if (type === "REWRITE" && ai.data.rewrittenContent) {
     await prisma.$transaction(async (tx) => {
       await tx.resumeVersion.create({
@@ -146,52 +152,53 @@ export const createResumeAnalysis = async (
         ...(ai.data.suggestions || ai.data),
         algorithmAnalysis,
         aiAnalysis: ai.data,
+        careerExtraction: extracted.data,
       },
     },
   });
 };
 
-const syncCareerDNA = async (userId, extracted) =>
-  prisma.$transaction(async (tx) => {
-    const existing = await tx.careerProfile.findUnique({
-      where: { userId },
-      select: { techStack: true, projects: true, experience: true },
-    });
-    const techStack = [
-      ...new Set([...(existing?.techStack || []), ...(extracted.skills || [])]),
-    ];
-    const projects = [
-      ...new Set([
-        ...(existing?.projects || []),
-        ...(extracted.projects || []),
-      ]),
-    ];
-    await tx.userSkill.createMany({
-      data: (extracted.skills || []).map((name) => ({
-        userId,
-        name,
-        source: "resume",
-      })),
-      skipDuplicates: true,
-    });
-    return tx.careerProfile.upsert({
-      where: { userId },
-      update: {
-        techStack,
-        projects,
-        ...(extracted.experience && !existing?.experience
-          ? { experience: extracted.experience }
-          : {}),
-      },
-      create: {
-        userId,
-        techStack,
-        projects,
-        interests: [],
-        experience: extracted.experience,
-      },
-    });
-  });
+const syncCareerDNA = async (userId, resumeId, extracted, resumeUpdatedAt) =>
+  prisma.$transaction(
+    async (tx) => {
+      const existing = await tx.careerProfile.findUnique({
+        where: { userId },
+        select: { experience: true },
+      });
+      for (const skillName of extracted.skills || []) {
+        await recordCareerSkillEvidence(tx, {
+          userId,
+          skillName,
+          sourceType: "RESUME",
+          sourceId: resumeId,
+          origin: "AI_DERIVED",
+          claim: `Resume extraction detected ${skillName}.`,
+          qualityScore: 35,
+          sourceUpdatedAt: resumeUpdatedAt,
+        });
+      }
+      return tx.careerProfile.upsert({
+        where: { userId },
+        update: {
+          ...(extracted.experience && !existing?.experience
+            ? {
+                experience: extracted.experience,
+                experienceOrigin: "AI_DERIVED",
+              }
+            : {}),
+        },
+        create: {
+          userId,
+          techStack: [],
+          projects: [],
+          interests: [],
+          experience: extracted.experience,
+          experienceOrigin: "AI_DERIVED",
+        },
+      });
+    },
+    { maxWait: 10000, timeout: 30000 },
+  );
 
 export const createResume = asyncHandler(async (req, res) => {
   if (!req.file)
@@ -267,7 +274,12 @@ export const createResume = asyncHandler(async (req, res) => {
     estimatedCostUsd: extracted.estimatedCostUsd,
     metadata: { stage: "resume_extraction" },
   });
-  await syncCareerDNA(req.prismaUserId, extracted.data);
+  await syncCareerDNA(
+    req.prismaUserId,
+    resume.id,
+    extracted.data,
+    resume.updatedAt,
+  );
   return successResponse(res, "Resume created", resume, 201);
 });
 

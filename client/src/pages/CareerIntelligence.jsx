@@ -1,2 +1,11 @@
 import CareerWorkspace from "./CareerWorkspace";
-export default function CareerIntelligence() { return <CareerWorkspace workspace="career" />; }
+import CareerDNAOverview from "../features/careerProfile/components/CareerDNAOverview";
+
+export default function CareerIntelligence() {
+  return (
+    <>
+      <CareerDNAOverview />
+      <CareerWorkspace workspace="career" />
+    </>
+  );
+}

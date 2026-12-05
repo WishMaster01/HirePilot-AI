@@ -69,7 +69,13 @@ const actions = {
 const fields = {
   career: [
     ["education", "Education", "text"],
+    ["degree", "Degree", "text"],
+    ["graduationYear", "Graduation year", "year"],
+    ["experienceLevel", "Experience level", "text"],
     ["experience", "Experience", "textarea"],
+    ["location", "Current location", "text"],
+    ["preferredLocations", "Preferred locations (comma separated)", "list"],
+    ["workPreference", "Work preference", "text"],
     ["techStack", "Skills (comma separated)", "list"],
     ["projects", "Projects (comma separated)", "list"],
     ["interests", "Target roles and interests (comma separated)", "list"],
@@ -149,6 +155,7 @@ const arrayFields = new Set([
   "strengths",
   "weaknesses",
   "targetRoleKeywords",
+  "preferredLocations",
   "mistakes",
 ]);
 const humanize = (value) =>
@@ -306,7 +313,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
     event.preventDefault();
     setLoading(true);
     setError("");
-    setProgress("Preparing your request…");
+    setProgress("Preparing your requestâ€¦");
     if (workspace === "dsa" && !form.answers?.trim() && !form.code?.trim()) {
       setError("Add a practice reflection or code sample before submitting.");
       setLoading(false);
@@ -345,26 +352,30 @@ export default function CareerWorkspace({ workspace = "career" }) {
         .filter(Boolean);
     if (workspace === "dsa" && payload.timeSpentSeconds)
       payload.timeSpentSeconds = Number(payload.timeSpentSeconds);
+    if (workspace === "career" && payload.graduationYear === "")
+      delete payload.graduationYear;
+    else if (workspace === "career" && payload.graduationYear !== undefined)
+      payload.graduationYear = Number(payload.graduationYear);
     try {
       let response;
       if (workspace === "interview") {
         response = await api.post(config.endpoint, payload);
       } else if (workspace === "resume" && resumeFile) {
-        setProgress("Uploading resume…");
+        setProgress("Uploading resumeâ€¦");
         const data = new FormData();
         data.append("resume", resumeFile);
         data.append("title", resumeFile.name);
         const uploaded = await api.post("/api/resumes", data);
-        setProgress("Analyzing and validating resume evidence…");
+        setProgress("Analyzing and validating resume evidenceâ€¦");
         response = await api.post(
           `/api/resumes/${uploaded.data.data.id}/${resumeMode}`,
           { jobDescription: payload.jobDescription },
         );
       } else if (workspace === "resume") {
-        setProgress("Analyzing and validating resume evidence…");
+        setProgress("Analyzing and validating resume evidenceâ€¦");
         response = await api.post(`/api/resume/${resumeMode}`, payload);
       } else if (workspace === "dsa" && payload.code) {
-        setProgress("Saving your attempt…");
+        setProgress("Saving your attemptâ€¦");
         const saved = await api.post("/api/dsa/submissions", {
           code: payload.code,
           language: payload.language || "javascript",
@@ -372,12 +383,12 @@ export default function CareerWorkspace({ workspace = "career" }) {
           timeSpentSeconds: payload.timeSpentSeconds,
           mistakes: payload.mistakes || [],
         });
-        setProgress("Reviewing your solution…");
+        setProgress("Reviewing your solutionâ€¦");
         response = await api.post(
           `/api/dsa/submissions/${saved.data.data.id}/review`,
         );
       } else if (workspace === "dsa") {
-        setProgress("Evaluating your practice reflection…");
+        setProgress("Evaluating your practice reflectionâ€¦");
         response = await api.post("/api/dsa/assessment", {
           topic: payload.topic,
           answers: payload.answers,
@@ -385,15 +396,15 @@ export default function CareerWorkspace({ workspace = "career" }) {
       } else {
         setProgress(
           workspace === "mentor"
-            ? "Preparing career context and generating guidance…"
-            : "Processing and validating your request…",
+            ? "Preparing career context and generating guidanceâ€¦"
+            : "Processing and validating your requestâ€¦",
         );
         response = await api[config.method](config.endpoint, payload);
       }
       setResult(response.data.data ?? response.data);
       if (workspace === "mentor" && response.data.data?.sessionId)
         setMentorSessionId(response.data.data.sessionId);
-      setProgress("Refreshing saved career evidence…");
+      setProgress("Refreshing saved career evidenceâ€¦");
       const refreshes = [loadHistory()];
       if (intelligenceWorkspaces.has(workspace))
         refreshes.push(loadIntelligence());
@@ -459,7 +470,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
                     {name.replace(/[A-Z]/g, (letter) => ` ${letter}`)}
                   </p>
                   <p className="mt-1 text-2xl font-black">
-                    {item.score === null ? "—" : `${item.score}%`}
+                    {item.score === null ? "â€”" : `${item.score}%`}
                   </p>
                   <p className="mt-2 text-xs text-slate-500">
                     {item.explanation}
@@ -473,14 +484,6 @@ export default function CareerWorkspace({ workspace = "career" }) {
                 </article>
               ))}
             </section>
-            <details className="surface-card mb-6 p-4">
-              <summary className="cursor-pointer font-bold">
-                View connected Career DNA and evidence
-              </summary>
-              <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word bg-slate-50 p-3 text-xs">
-                {JSON.stringify(intelligence.dna, null, 2)}
-              </pre>
-            </details>
           </>
         )}
         {workspace === "dsa" && intelligenceLoading && (
@@ -539,7 +542,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
                   </p>
                   <p className="mt-2 text-2xl font-black">
                     {value === null
-                      ? "—"
+                      ? "â€”"
                       : key === "applications"
                         ? value
                         : `${value}%`}
@@ -625,7 +628,18 @@ export default function CareerWorkspace({ workspace = "career" }) {
                   </select>
                 ) : (
                   <input
-                    required={!["company", "profileUrl"].includes(key)}
+                    required={
+                      ![
+                        "company",
+                        "profileUrl",
+                        "graduationYear",
+                        "degree",
+                        "experienceLevel",
+                        "location",
+                        "preferredLocations",
+                        "workPreference",
+                      ].includes(key)
+                    }
                     type={kind === "number" ? "number" : "text"}
                     min={kind === "number" ? 0 : undefined}
                     max={kind === "number" ? 100 : undefined}
@@ -648,7 +662,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
               </label>
             )}
             <button disabled={loading} className="btn-primary px-5 py-3">
-              {loading ? "Working…" : config.submit}
+              {loading ? "Workingâ€¦" : config.submit}
             </button>
             {loading && (
               <p
@@ -706,7 +720,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
             aria-live="polite"
           >
             <span className="animate-pulse text-sm text-slate-500">
-              Loading saved history…
+              Loading saved historyâ€¦
             </span>
           </section>
         )}
@@ -773,7 +787,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
                           (item.createdAt &&
                             new Date(item.createdAt).toLocaleString())}
                         {workspace === "resume"
-                          ? ` · ${item._count?.versions || item.versions?.length || 0} saved versions`
+                          ? ` Â· ${item._count?.versions || item.versions?.length || 0} saved versions`
                           : ""}
                       </p>
                     </div>
@@ -837,7 +851,7 @@ export default function CareerWorkspace({ workspace = "career" }) {
                 disabled={historyLoadingMore}
                 className="btn-secondary mt-5 px-4 py-2"
               >
-                {historyLoadingMore ? "Loading more…" : "Load more history"}
+                {historyLoadingMore ? "Loading moreâ€¦" : "Load more history"}
               </button>
             )}
           </section>

@@ -11,7 +11,8 @@
     "worker:video-analysis": "node src/videoAnalysisWorker.js",
     "build": "prisma generate",
     "lint": "node --check src/server.js && node --check src/modules/billing/billing.controller.js && node --check src/middlewares/auth.middleware.js",
-    "test": "node --test tests/*.test.js",
+    "test": "node tests/algorithms.test.js && node tests/security.test.js && node tests/performance.test.js && node tests/ai-jobs.test.js && node tests/ai-failure.test.js && node tests/career-dna.test.js && node tests/release-readiness.test.js",
+    "test:integration": "node tests/integration-e2e.test.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy"

@@ -15,6 +15,10 @@ import {
 import { detectHardcodedSecrets } from "../../shared/algorithms/securityRisk.algorithm.js";
 import { calculateProjectResumeValue } from "../../shared/algorithms/weightedScoring.algorithm.js";
 import { getPagination, paginatedResponse } from "../../shared/pagination.js";
+import {
+  extractDeclaredTechnologies,
+  recordCareerSkillEvidence,
+} from "../careerProfile/careerDNA.service.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -105,23 +109,43 @@ export const analyzeProject = asyncHandler(async (req, res) => {
     latencyMs: ai.latencyMs,
     estimatedCostUsd: ai.estimatedCostUsd,
   });
-  const analysis = await prisma.projectAnalysis.create({
-    data: {
-      userId: req.prismaUserId,
-      githubUrl: body.githubUrl,
-      ...ai.data,
-      projectScore: algorithmAnalysis.architectureScore,
-      resumeValueScore: algorithmAnalysis.resumeValueScore,
-      suggestions: {
-        ...(ai.data.suggestions || {}),
-        aiGeneratedReview: ai.data,
-      },
-      architectureReview: {
-        aiAnalysis: ai.data.architectureReview,
-        algorithmAnalysis,
-      },
+  const technologies = extractDeclaredTechnologies(body.packageJson);
+  const analysis = await prisma.$transaction(
+    async (tx) => {
+      const saved = await tx.projectAnalysis.create({
+        data: {
+          userId: req.prismaUserId,
+          githubUrl: body.githubUrl,
+          ...ai.data,
+          projectScore: algorithmAnalysis.architectureScore,
+          resumeValueScore: algorithmAnalysis.resumeValueScore,
+          suggestions: {
+            ...(ai.data.suggestions || {}),
+            aiGeneratedReview: ai.data,
+          },
+          architectureReview: {
+            aiAnalysis: ai.data.architectureReview,
+            algorithmAnalysis,
+          },
+        },
+      });
+      for (const skillName of technologies) {
+        await recordCareerSkillEvidence(tx, {
+          userId: req.prismaUserId,
+          skillName,
+          category: "TECHNOLOGY",
+          sourceType: "PROJECT",
+          sourceId: saved.id,
+          origin: "DETERMINISTIC",
+          claim: `Declared dependency in analyzed project manifest: ${skillName}.`,
+          qualityScore: 75,
+          sourceUpdatedAt: saved.updatedAt,
+        });
+      }
+      return saved;
     },
-  });
+    { maxWait: 10000, timeout: 30000 },
+  );
   return successResponse(
     res,
     "Project analyzed",

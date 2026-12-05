@@ -25,6 +25,7 @@ flowchart TD
 - **Frontend:** `client/src` contains React routes, feature pages, shared API clients, auth state, and UI. Client route guards improve navigation UX only; API authorization is authoritative.
 - **Backend:** `server/src/modules` owns feature routes/controllers/validators; shared middleware handles auth, validation, rate limits, errors, uploads, and request observability.
 - **Data:** PostgreSQL is accessed through Prisma. Versioned migrations are in `server/prisma/migrations`. Apply deployed migrations with `npm run prisma:deploy`; never use a database reset against real data.
+- **Career DNA:** The existing `CareerProfile` remains the canonical identity record. `UserSkill` is the canonical skill record; evidence rows identify their source and whether they are user-provided, deterministic, AI-derived, or hybrid. Confidence is calculated from accumulated evidence. AI extraction alone does not set a proficiency level. Target roles and goals are profile-owned records.
 - **AI:** feature services call the shared provider layer, extract and validate structured results, and record usage. Configure one provider key on the server.
 - **Long work:** video analysis has a separate worker entry point (`npm run worker:video-analysis`); deploy and monitor it separately when that workflow is enabled.
 
@@ -97,4 +98,6 @@ npm run lint
 npm run build
 ```
 
-The automated server suite uses Node's built-in test runner and includes algorithm, security, AI validation, credit concurrency, payment idempotency, and durable-job checks. A live database integration run and browser E2E journey require configured services and a browser harness; this repository does not currently provide an automated browser E2E suite. A successful local build alone does not validate deployed provider credentials, webhook delivery, worker operation, or production database behavior.
+The automated server unit suite uses Node's built-in test runner and includes algorithm, security, AI validation, credit concurrency, payment idempotency, durable-job, and Career DNA checks. The live database integration/E2E journey requires a dedicated test database. A successful local build alone does not validate deployed provider credentials, webhook delivery, worker operation, or production database behavior.
+
+The API integration/E2E suite is separate: configure `NODE_ENV=test` and a dedicated `TEST_DATABASE_URL` whose database name contains `test` or `e2e`, apply migrations to that database, then run `npm run test:integration` from `server`. The test refuses to use the ordinary `DATABASE_URL`. The repository does not include browser automation for visual journey testing.

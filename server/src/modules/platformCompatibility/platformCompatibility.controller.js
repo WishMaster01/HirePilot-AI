@@ -27,10 +27,23 @@ export {
 } from "./passwordAuth.controller.js";
 
 export const getCareerScores = async (req, res) => {
-  const scores = await prisma.careerScore.findMany({
+  const snapshot = await prisma.careerScoreSnapshot.findFirst({
     where: { userId: req.prismaUserId },
     orderBy: { createdAt: "desc" },
   });
+  const scores = snapshot
+    ? [
+        {
+          careerDnaScore: null,
+          skillGapScore: null,
+          employabilityScore: null,
+          readinessScore: snapshot.readinessScore,
+          confidence: snapshot.confidence,
+          details: snapshot.dimensions,
+          createdAt: snapshot.createdAt,
+        },
+      ]
+    : [];
   return successResponse(res, "Career scores fetched", scores);
 };
 

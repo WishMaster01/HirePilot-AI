@@ -229,6 +229,52 @@ test("Integration & E2E: auth, ownership (IDOR), admin RBAC, core journey, payme
   });
   assert.equal(goalIdor.status, 404);
 
+  const readinessRes = await requestJson("/api/career/readiness", {
+    cookie: cookieA,
+  });
+  assert.equal(readinessRes.status, 200);
+  const careerEngineRes = await requestJson("/api/career/intelligence", {
+    cookie: cookieA,
+  });
+  assert.equal(careerEngineRes.status, 200);
+  assert.equal(careerEngineRes.json.data.source, "HYBRID");
+  const gapsRes = await requestJson("/api/career/skill-gaps", {
+    cookie: cookieA,
+  });
+  assert.equal(gapsRes.status, 200);
+  const recalcRes = await requestJson("/api/career/recalculate", {
+    method: "POST",
+    cookie: cookieA,
+  });
+  assert.equal(recalcRes.status, 200);
+  const action = recalcRes.json.data.persistedActions[0];
+  if (action) {
+    const actionsForA = await requestJson("/api/career/actions", {
+      cookie: cookieA,
+    });
+    assert.equal(actionsForA.status, 200);
+    const actionIdor = await requestJson(
+      `/api/career/actions/${action.id}/complete`,
+      {
+        method: "POST",
+        cookie: cookieB,
+      },
+    );
+    assert.equal(actionIdor.status, 404);
+  }
+  assert.equal(
+    (await requestJson("/api/career/progress", { cookie: cookieA })).status,
+    200,
+  );
+  assert.equal(
+    (await requestJson("/api/career/timeline", { cookie: cookieA })).status,
+    200,
+  );
+  assert.equal(
+    (await requestJson("/api/career/milestones", { cookie: cookieA })).status,
+    200,
+  );
+
   // Reject unsafe executable upload
   const badForm = new FormData();
   badForm.append("title", "Malicious");

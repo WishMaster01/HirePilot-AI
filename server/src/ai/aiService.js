@@ -50,22 +50,15 @@ const outputSchemas = {
     ),
   careerProfileAnalysis: z
     .object({
-      careerScore: score.optional(),
       strengthScore: score.optional(),
-      employabilityScore: score.optional(),
-      readinessScore: score.optional(),
       weaknessAnalysis: z.unknown().optional(),
     })
     .passthrough()
     .refine(
       (data) =>
-        [
-          data.careerScore,
-          data.employabilityScore,
-          data.readinessScore,
-          data.strengthScore,
-          data.weaknessAnalysis,
-        ].some((value) => value !== undefined),
+        [data.strengthScore, data.weaknessAnalysis].some(
+          (value) => value !== undefined,
+        ),
       "Career analysis fields are required.",
     ),
   jobMatching: z
@@ -311,10 +304,7 @@ export const validateStructuredOutput = (value, schemaName) => {
     "score",
     "resumeScore",
     "atsScore",
-    "careerScore",
     "strengthScore",
-    "employabilityScore",
-    "readinessScore",
     "matchPercentage",
     "matchScore",
     "confidence",

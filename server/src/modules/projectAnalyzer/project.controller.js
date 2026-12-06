@@ -74,7 +74,44 @@ export const analyzeProject = asyncHandler(async (req, res) => {
       ),
       { statusCode: 400 },
     );
-  const ai = await analyzeProjectAI(body);
+  const [careerProfile, savedSkills] = await Promise.all([
+    prisma.careerProfile.findUnique({
+      where: { userId: req.prismaUserId },
+      include: {
+        targetRoles: {
+          orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+          take: 5,
+        },
+      },
+    }),
+    prisma.userSkill.findMany({
+      where: { userId: req.prismaUserId },
+      select: { name: true, level: true, confidenceLevel: true },
+      take: 100,
+    }),
+  ]);
+  const primaryRole =
+    careerProfile?.targetRoles?.find((item) => item.isPrimary) ||
+    careerProfile?.targetRoles?.[0] ||
+    null;
+  const ai = await analyzeProjectAI({
+    ...body,
+    careerContext: {
+      targetRole: primaryRole
+        ? {
+            roleTitle: primaryRole.roleTitle,
+            seniority: primaryRole.seniority,
+            requiredSkills: primaryRole.requiredSkills,
+            preferredTechnologies: primaryRole.preferredTechnologies,
+          }
+        : null,
+      existingSkills: savedSkills.map(({ name, level, confidenceLevel }) => ({
+        name,
+        level,
+        confidence: confidenceLevel,
+      })),
+    },
+  });
   const filePaths = body.filePaths || traverseProjectTree(body.fileTree || []);
   const hasFileStructure = Boolean(
     body.filePaths?.length || body.fileTree?.length,

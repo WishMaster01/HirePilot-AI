@@ -18,8 +18,14 @@ export const generateInterviewQuestionsAI = async ({
       interviewType: mode,
       company,
       difficulty,
-      techStack: careerContext?.skills || [],
+      techStack: [
+        ...(careerContext?.skills || []).map((item) =>
+          typeof item === "string" ? item : item.name,
+        ),
+        ...(careerContext?.suppliedSkills || []),
+      ],
       experience: careerContext?.experience || experience,
+      careerContext,
     }),
     schemaName: "interviewQuestions",
   });
@@ -51,11 +57,15 @@ export const generateInterviewFeedbackAI = async ({ question, answer }) => {
       .join(" ");
   result.data = Object.fromEntries(
     Object.entries({
+      topic: data.topic,
       confidence: data.confidence ?? data.confidenceScore,
       communication: data.communication ?? data.communicationScore,
       correctness: data.correctness ?? data.technicalScore,
       finalScore: data.finalScore ?? data.score,
       feedback,
+      weaknesses: data.weaknesses,
+      strengths: data.strengths,
+      improvementTips: data.improvementTips ?? data.areasToImprove,
     }).filter(([, value]) => value !== undefined),
   );
   return result;

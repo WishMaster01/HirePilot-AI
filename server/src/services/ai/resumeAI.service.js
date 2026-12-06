@@ -21,9 +21,9 @@ export const analyzeResumeAI = async ({ content, targetKeywords }) => {
   return result;
 };
 
-export const rewriteResumeAI = async ({ content }) => {
+export const rewriteResumeAI = async ({ content, targetKeywords }) => {
   const result = await callAIJson({
-    prompt: buildResumeRewritePrompt(content, "target role"),
+    prompt: buildResumeRewritePrompt(content, targetKeywords || "target role"),
     schemaName: "resumeRewrite",
   });
   const data = result.data;

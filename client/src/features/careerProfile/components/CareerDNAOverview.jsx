@@ -59,7 +59,17 @@ export default function CareerDNAOverview() {
     setError("");
     try {
       await action();
+      let refreshFailed = false;
+      try {
+        await api.post("/api/career/recalculate");
+      } catch {
+        refreshFailed = true;
+      }
       await load();
+      if (refreshFailed)
+        setError(
+          "Your Career DNA was saved, but Career Intelligence could not be refreshed. Recalculate from the Career Intelligence panel.",
+        );
       return true;
     } catch (requestError) {
       setError(

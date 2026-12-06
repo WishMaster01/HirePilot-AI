@@ -21,6 +21,75 @@ export { analyzeResume } from "./resumeInterview.controller.js";
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
 const userWhere = (req) => ({ userId: req.prismaUserId });
+const loadInterviewCareerContext = async (userId) => {
+  const [profile, skills, projects, interviews] = await Promise.all([
+    prisma.careerProfile.findUnique({
+      where: { userId },
+      select: {
+        experience: true,
+        experienceLevel: true,
+        targetRoles: {
+          orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+          take: 5,
+          select: {
+            roleTitle: true,
+            seniority: true,
+            requiredSkills: true,
+            preferredTechnologies: true,
+            isPrimary: true,
+          },
+        },
+      },
+    }),
+    prisma.userSkill.findMany({
+      where: { userId },
+      select: { name: true, level: true, confidenceLevel: true },
+      take: 100,
+    }),
+    prisma.projectAnalysis.findMany({
+      where: { userId },
+      select: { githubUrl: true, projectScore: true, architectureReview: true },
+      orderBy: { updatedAt: "desc" },
+      take: 3,
+    }),
+    prisma.interview.findMany({
+      where: { userId },
+      select: {
+        role: true,
+        feedback: {
+          select: { finalScore: true, communication: true, correctness: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+    }),
+  ]);
+  return {
+    experience: profile?.experienceLevel || profile?.experience,
+    targetRole:
+      profile?.targetRoles?.find((item) => item.isPrimary) ||
+      profile?.targetRoles?.[0] ||
+      null,
+    skills: skills.map(({ name, level, confidenceLevel }) => ({
+      name,
+      level,
+      confidence: confidenceLevel,
+    })),
+    projects: projects.map(
+      ({ githubUrl, projectScore, architectureReview }) => ({
+        githubUrl,
+        projectScore,
+        architectureReview,
+      }),
+    ),
+    interviewHistory: interviews.map(({ role, feedback }) => ({
+      role,
+      latestFeedback: feedback[0] || null,
+    })),
+  };
+};
 const normalizePlacementStatus = (status = "APPLIED") =>
   String(status).toUpperCase().replaceAll(" ", "_");
 
@@ -53,6 +122,12 @@ export const generateQuestion = async (req, res) => {
     const ai = await generateInterviewQuestionsAI({
       ...body,
       company: undefined,
+      careerContext: {
+        ...(await loadInterviewCareerContext(req.prismaUserId)),
+        suppliedResumeText: body.resumeText?.slice(0, 8000),
+        suppliedProjects: body.projects,
+        suppliedSkills: body.skills,
+      },
     });
     const interview = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({
@@ -632,29 +707,7 @@ export const createInterviewQuestions = asyncHandler(async (req, res) => {
     req.params.id,
     req.prismaUserId,
   );
-  const [profile, skills, resume] = await Promise.all([
-    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
-    prisma.userSkill.findMany({
-      where: { userId: req.prismaUserId },
-      select: { name: true, level: true },
-    }),
-    prisma.resume.findFirst({
-      where: { userId: req.prismaUserId },
-      orderBy: { updatedAt: "desc" },
-      select: { content: true },
-    }),
-  ]);
-  const careerContext = {
-    experience: profile?.experience,
-    skills: [
-      ...new Set([
-        ...(profile?.techStack || []),
-        ...skills.map((item) => item.name),
-      ]),
-    ],
-    projects: profile?.projects || [],
-    resumeText: resume?.content?.slice(0, 12000),
-  };
+  const careerContext = await loadInterviewCareerContext(req.prismaUserId);
   const ai = await generateInterviewQuestionsAI({
     ...interview,
     careerContext,
@@ -742,6 +795,7 @@ export const createCompanySpecificInterview = asyncHandler(async (req, res) => {
     company: body.company,
     difficulty: body.difficulty,
     mode: "company-specific",
+    careerContext: await loadInterviewCareerContext(req.prismaUserId),
   });
   const interview = await prisma.$transaction(async (tx) => {
     const debit = await tx.user.updateMany({
@@ -853,73 +907,76 @@ export const createInterviewFeedback = asyncHandler(async (req, res) => {
     question: ownedQuestion?.question || body.question || "Interview response",
     answer: body.answer,
   });
-  const feedback = await prisma.$transaction(async (tx) => {
-    const debit = await tx.user.updateMany({
-      where: {
-        id: req.prismaUserId,
-        isActive: true,
-        credits: { gte: CREDIT_COSTS.INTERVIEW_FEEDBACK },
-      },
-      data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_FEEDBACK } },
-    });
-    if (!debit.count) {
+  const feedback = await prisma.$transaction(
+    async (tx) => {
+      const debit = await tx.user.updateMany({
+        where: {
+          id: req.prismaUserId,
+          isActive: true,
+          credits: { gte: CREDIT_COSTS.INTERVIEW_FEEDBACK },
+        },
+        data: { credits: { decrement: CREDIT_COSTS.INTERVIEW_FEEDBACK } },
+      });
+      if (!debit.count) {
+        await tx.aICreditUsage.create({
+          data: {
+            userId: req.prismaUserId,
+            featureName: "INTERVIEW_FEEDBACK",
+            creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
+            status: "BLOCKED",
+            provider: ai.provider,
+            model: ai.model,
+            requestId: req.id,
+            latencyMs: ai.latencyMs,
+            estimatedCostUsd: ai.estimatedCostUsd,
+          },
+        });
+        return null;
+      }
       await tx.aICreditUsage.create({
         data: {
           userId: req.prismaUserId,
           featureName: "INTERVIEW_FEEDBACK",
           creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
-          status: "BLOCKED",
+          tokensUsed: ai.tokensUsed,
           provider: ai.provider,
           model: ai.model,
           requestId: req.id,
           latencyMs: ai.latencyMs,
           estimatedCostUsd: ai.estimatedCostUsd,
+          status: "SUCCESS",
+          metadata: { interviewId: interview.id },
         },
       });
-      return null;
-    }
-    await tx.aICreditUsage.create({
-      data: {
-        userId: req.prismaUserId,
-        featureName: "INTERVIEW_FEEDBACK",
-        creditsConsumed: CREDIT_COSTS.INTERVIEW_FEEDBACK,
-        tokensUsed: ai.tokensUsed,
-        provider: ai.provider,
-        model: ai.model,
-        requestId: req.id,
-        latencyMs: ai.latencyMs,
-        estimatedCostUsd: ai.estimatedCostUsd,
-        status: "SUCCESS",
-        metadata: { interviewId: interview.id },
-      },
-    });
-    const saved = await tx.interviewFeedback.create({
-      data: {
-        interviewId: interview.id,
-        ...ai.data,
-        raw: { ...ai.data, questionId: body.questionId },
-      },
-    });
-    if (Number.isFinite(ai.data.communication)) {
-      await recordCareerSkillEvidence(tx, {
-        userId: req.prismaUserId,
-        skillName: "Communication",
-        category: "SOFT_SKILL",
-        sourceType: "INTERVIEW",
-        sourceId: saved.id,
-        origin: "AI_DERIVED",
-        claim: `Interview communication evaluation scored ${ai.data.communication}/100.`,
-        qualityScore: 45,
-        strengthScore: ai.data.communication,
-        sourceUpdatedAt: saved.updatedAt,
+      const saved = await tx.interviewFeedback.create({
+        data: {
+          interviewId: interview.id,
+          ...ai.data,
+          raw: { ...ai.data, questionId: body.questionId },
+        },
       });
-    }
-    await tx.interview.updateMany({
-      where: { id: interview.id, userId: req.prismaUserId },
-      data: { finalScore: ai.data.finalScore, status: "COMPLETED" },
-    });
-    return saved;
-  });
+      if (Number.isFinite(ai.data.communication)) {
+        await recordCareerSkillEvidence(tx, {
+          userId: req.prismaUserId,
+          skillName: "Communication",
+          category: "SOFT_SKILL",
+          sourceType: "INTERVIEW",
+          sourceId: saved.id,
+          origin: "AI_DERIVED",
+          claim: `Interview communication evaluation scored ${ai.data.communication}/100.`,
+          qualityScore: 45,
+          strengthScore: ai.data.communication,
+          sourceUpdatedAt: saved.updatedAt,
+        });
+      }
+      await tx.interview.updateMany({
+        where: { id: interview.id, userId: req.prismaUserId },
+        data: { finalScore: ai.data.finalScore, status: "COMPLETED" },
+      });
+      return saved;
+    },
+    { maxWait: 10000, timeout: 30000 },
+  );
   if (!feedback)
     throw Object.assign(new Error("Insufficient AI credits"), {
       statusCode: 402,

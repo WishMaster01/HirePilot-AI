@@ -52,8 +52,16 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
       ),
       { statusCode: 400 },
     );
-  const [careerProfile, skills, resume] = await Promise.all([
-    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
+  const [careerProfile, skills, resume, projects] = await Promise.all([
+    prisma.careerProfile.findUnique({
+      where: { userId: req.prismaUserId },
+      include: {
+        targetRoles: {
+          orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+          take: 10,
+        },
+      },
+    }),
     prisma.userSkill.findMany({
       where: { userId: req.prismaUserId },
       select: { name: true },
@@ -63,25 +71,64 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
       orderBy: { updatedAt: "desc" },
       select: { content: true },
     }),
+    prisma.projectAnalysis.findMany({
+      where: { userId: req.prismaUserId },
+      select: {
+        githubUrl: true,
+        projectScore: true,
+        resumeValueScore: true,
+        architectureReview: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 3,
+    }),
   ]);
+  const primaryRole =
+    careerProfile?.targetRoles?.find((item) => item.isPrimary) ||
+    careerProfile?.targetRoles?.[0] ||
+    null;
   const linkedinText = [body.headline, body.about, body.profileText]
     .filter(Boolean)
     .join(" ");
-  const profileText = [linkedinText, resume?.content].filter(Boolean).join(" ");
+  const projectContext = projects.map((project) =>
+    JSON.stringify({
+      githubUrl: project.githubUrl,
+      projectScore: project.projectScore,
+      resumeValueScore: project.resumeValueScore,
+      analysis: project.architectureReview,
+    }).slice(0, 1800),
+  );
+  const profileText = [
+    linkedinText.slice(0, 10000),
+    resume?.content?.slice(0, 14000),
+    ...projectContext,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 30000);
+  const roleKeywords = [
+    ...(primaryRole?.roleTitle ? [primaryRole.roleTitle] : []),
+    ...(primaryRole?.requiredSkills || []),
+    ...(primaryRole?.preferredTechnologies || []),
+  ];
   const keywords = [
     ...new Set([
-      ...(body.keywords ||
-        body.targetRoleKeywords ||
-        careerProfile?.interests ||
-        []),
+      ...(body.keywords || []),
+      ...(body.targetRoleKeywords || []),
+      ...roleKeywords,
       ...skills.map((item) => item.name),
     ]),
   ];
   const ai = await analyzeLinkedInAI({
     ...body,
-    profileText: profileText.slice(0, 30000),
-    targetRoleKeywords:
-      careerProfile?.interests || body.targetRoleKeywords || [],
+    profileText,
+    targetRoleKeywords: [
+      ...new Set([
+        ...(body.targetRoleKeywords || []),
+        ...roleKeywords,
+        ...(!roleKeywords.length ? careerProfile?.interests || [] : []),
+      ]),
+    ],
   });
   const algorithmAnalysis = {
     linkedInScore: calculateLinkedInScore(linkedinText, keywords),
@@ -108,6 +155,13 @@ export const analyzeLinkedIn = asyncHandler(async (req, res) => {
         ...(ai.data.suggestions || {}),
         algorithmAnalysis,
         aiGeneratedReview: ai.data,
+        intelligenceSource: "CAREER_DNA_RESUME_PROJECTS",
+        targetRole: primaryRole?.roleTitle || null,
+        evidenceSources: {
+          resumeIncluded: Boolean(resume?.content),
+          projectAnalysisCount: projects.length,
+          savedSkillCount: skills.length,
+        },
       },
     },
   });

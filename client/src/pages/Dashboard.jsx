@@ -152,6 +152,38 @@ function Dashboard() {
                     </div>
                   ))}
                 </div>
+                {Boolean(career.targetRoleAnalysis?.gaps?.length) && (
+                  <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-black uppercase tracking-wide text-slate-600">
+                        Priority skill gaps
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigate("/career-intelligence")}
+                        className="text-xs font-bold text-teal-800 hover:underline"
+                      >
+                        Open Skill Details
+                      </button>
+                    </div>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                      {career.targetRoleAnalysis.gaps.slice(0, 3).map((gap) => (
+                        <div
+                          key={gap.skill}
+                          className="rounded border border-slate-200 bg-white p-2.5 text-xs"
+                        >
+                          <p className="font-bold text-slate-900">
+                            {gap.skill}
+                          </p>
+                          <p className="text-slate-600">
+                            {gap.status} → {gap.targetLevel} · Impact:{" "}
+                            {gap.impact}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             )
           )}

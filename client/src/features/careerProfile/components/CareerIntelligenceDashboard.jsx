@@ -21,6 +21,16 @@ export default function CareerIntelligenceDashboard() {
   const [savingAction, setSavingAction] = useState("");
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState(null);
+  const [selectedSkill, setSelectedSkill] = useState(null);
+
+  useEffect(() => {
+    if (!selectedSkill) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setSelectedSkill(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedSkill]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -87,6 +97,18 @@ export default function CareerIntelligenceDashboard() {
 
   const readiness = intelligence?.readiness;
   const nextAction = intelligence?.actions?.[0];
+  const modulePath = (module) =>
+    ({
+      dsa: "/coding-dsa",
+      interviews: "/interview-preparation",
+      resume: "/resume-intelligence",
+      projects: "/project-analyzer",
+      jobs: "/job-matching",
+      placements: "/placement-tracker",
+      roadmap: "/roadmap-generator",
+      linkedin: "/linkedin-optimizer",
+      career: "/career-intelligence",
+    })[module] || "/career-intelligence";
 
   return (
     <section
@@ -256,15 +278,7 @@ export default function CareerIntelligenceDashboard() {
               </p>
               <Link
                 className="btn-primary mt-2 w-fit px-4 py-2"
-                to={
-                  nextAction.targetModule === "dsa"
-                    ? "/coding-dsa"
-                    : nextAction.targetModule === "interviews"
-                      ? "/interview-preparation"
-                      : nextAction.targetModule === "resume"
-                        ? "/resume-intelligence"
-                        : "/career-intelligence"
-                }
+                to={modulePath(nextAction.targetModule)}
               >
                 Open {nextAction.targetModule}
               </Link>
@@ -291,6 +305,58 @@ export default function CareerIntelligenceDashboard() {
                 ? "Completed; new saved evidence was detected. Readiness is recalculated from that evidence."
                 : "Completion recorded. No new evidence was detected, so readiness did not change."}
             </p>
+          )}
+          {intelligence?.actions?.length > 1 && (
+            <section
+              className="mt-6 border-t border-slate-200 pt-4"
+              aria-labelledby="action-center-title"
+            >
+              <h3 id="action-center-title" className="font-semibold">
+                Action Center
+              </h3>
+              <ol className="mt-3 space-y-3">
+                {intelligence.actions.slice(1, 5).map((action, index) => (
+                  <li
+                    key={action.id || action.actionKey}
+                    className="rounded-lg border border-slate-200 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          {index + 2}. {action.impact} impact · {action.effort}
+                        </p>
+                        <p className="mt-1 font-semibold">{action.title}</p>
+                        <p className="mt-1 text-sm text-slate-600">
+                          {action.reason}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Source: {action.source} · Priority: {action.priority}
+                          /100
+                        </p>
+                      </div>
+                      <Link
+                        className="btn-secondary shrink-0 px-3 py-2 text-sm"
+                        to={modulePath(action.targetModule)}
+                      >
+                        Open
+                      </Link>
+                    </div>
+                    {action.id && (
+                      <button
+                        type="button"
+                        onClick={() => markComplete(action.id)}
+                        disabled={Boolean(savingAction)}
+                        className="mt-3 text-sm font-semibold text-blue-700 underline disabled:opacity-50"
+                      >
+                        {savingAction === action.id
+                          ? "Saving…"
+                          : "Record completion"}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
           )}
         </article>
       </section>
@@ -321,7 +387,13 @@ export default function CareerIntelligenceDashboard() {
                 className="rounded-lg border border-slate-200 p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-semibold">{gap.skill}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSkill(gap)}
+                    className="text-left font-semibold text-teal-800 underline-offset-2 hover:underline"
+                  >
+                    {gap.skill}
+                  </button>
                   <span className="rounded-full bg-slate-100 px-2 py-1 text-xs">
                     {gap.status} → {gap.targetLevel}
                   </span>
@@ -391,6 +463,30 @@ export default function CareerIntelligenceDashboard() {
                 )}
             </ul>
           </section>
+          <section aria-labelledby="interview-signals-title">
+            <h2 id="interview-signals-title" className="text-lg font-bold">
+              Interview coaching signals
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              AI hypotheses from saved interview feedback. Repeated signals help
+              personalize practice; they do not overwrite skill proficiency.
+            </p>
+            <ul className="mt-2 space-y-2 text-sm text-slate-600">
+              {(intelligence?.interviewWeaknessSignals || []).map((item) => (
+                <li key={item.weakness} className="rounded-lg bg-slate-50 p-3">
+                  <strong>{item.weakness}</strong>
+                  <p>
+                    {item.occurrences} interview
+                    {item.occurrences === 1 ? "" : "s"} · Confidence:{" "}
+                    {item.confidence} · {item.roles.join(", ")}
+                  </p>
+                </li>
+              ))}
+              {!intelligence?.interviewWeaknessSignals?.length && (
+                <li>No structured interview weakness has been saved yet.</li>
+              )}
+            </ul>
+          </section>
           <section aria-labelledby="milestones-title">
             <h2 id="milestones-title" className="text-lg font-bold">
               Career milestones
@@ -450,8 +546,136 @@ export default function CareerIntelligenceDashboard() {
               )}
             </ul>
           </section>
+          <section aria-labelledby="placement-patterns-title">
+            <h2 id="placement-patterns-title" className="text-lg font-bold">
+              Application patterns
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Role groups appear only after five tracked applications. Current
+              stages are used; rejected applications do not reveal their earlier
+              stages.
+            </p>
+            <ul className="mt-2 space-y-2 text-sm text-slate-600">
+              {(intelligence?.placementPatterns || []).map((item) => (
+                <li key={item.role} className="rounded-lg bg-slate-50 p-3">
+                  <strong>{item.role}</strong>
+                  <p>
+                    {item.interviews}/{item.applications} currently at advanced
+                    stages ({item.interviewConversion}%) · {item.offers} offers
+                    · {item.rejections} rejections
+                  </p>
+                </li>
+              ))}
+              {!intelligence?.placementPatterns?.length && (
+                <li>
+                  Track at least five applications for a role to see a pattern.
+                </li>
+              )}
+            </ul>
+          </section>
         </article>
       </section>
+
+      {selectedSkill && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          onClick={() => setSelectedSkill(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="skill-detail-title"
+            className="surface-card max-h-[85vh] w-full max-w-lg overflow-y-auto bg-white p-6 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow mb-1">Skill detail</p>
+                <h2
+                  id="skill-detail-title"
+                  className="text-2xl font-black text-slate-950"
+                >
+                  {selectedSkill.skill}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSkill(null)}
+                className="btn-secondary px-3 py-1.5 text-xs"
+                aria-label="Close skill detail"
+              >
+                Close
+              </button>
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-4 text-sm">
+              <div>
+                <dt className="text-xs font-bold uppercase text-slate-500">
+                  Current status
+                </dt>
+                <dd className="font-semibold text-slate-900">
+                  {selectedSkill.status}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-bold uppercase text-slate-500">
+                  Target level
+                </dt>
+                <dd className="font-semibold text-slate-900">
+                  {selectedSkill.targetLevel}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-bold uppercase text-slate-500">
+                  Importance
+                </dt>
+                <dd className="font-semibold text-slate-900">
+                  {selectedSkill.importance}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-bold uppercase text-slate-500">
+                  Impact / Effort
+                </dt>
+                <dd className="font-semibold text-slate-900">
+                  {selectedSkill.impact} · {selectedSkill.effort}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                Recommended action
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                {selectedSkill.recommendation}
+              </p>
+            </div>
+            <div className="mt-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                Supporting evidence ({selectedSkill.evidence?.length || 0})
+              </h3>
+              {selectedSkill.evidence?.length ? (
+                <ul className="mt-2 space-y-2 text-xs text-slate-600">
+                  {selectedSkill.evidence.map((item, idx) => (
+                    <li
+                      key={`${item.sourceType}-${item.sourceId}-${idx}`}
+                      className="rounded border border-slate-200 p-2.5"
+                    >
+                      <span className="font-bold text-slate-800">
+                        {item.sourceType}
+                      </span>
+                      {item.origin ? ` (${item.origin})` : ""}: {item.claim}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">
+                  No verified evidence recorded for this skill yet.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -80,9 +80,40 @@ export const createResumeAnalysis = async (
     throw Object.assign(new Error("Resume content is required"), {
       statusCode: 400,
     });
+  const hasExplicitTarget = Array.isArray(body.targetKeywords)
+    ? body.targetKeywords.some((item) => item.trim())
+    : Boolean(body.targetKeywords?.trim() || body.jobDescription?.trim());
+  const [targetRole] = !hasExplicitTarget
+    ? await prisma.careerTargetRole.findMany({
+        where: { profile: { userId: req.prismaUserId } },
+        orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+        take: 1,
+        select: {
+          roleTitle: true,
+          requiredSkills: true,
+          preferredTechnologies: true,
+        },
+      })
+    : [];
   const targetKeywords = Array.isArray(body.targetKeywords)
-    ? body.targetKeywords.join(", ")
-    : body.targetKeywords || body.jobDescription;
+    ? body.targetKeywords.filter((item) => item.trim()).join(", ") ||
+      body.jobDescription ||
+      (targetRole
+        ? [
+            targetRole.roleTitle,
+            ...targetRole.requiredSkills,
+            ...targetRole.preferredTechnologies,
+          ].join(", ")
+        : undefined)
+    : body.targetKeywords ||
+      body.jobDescription ||
+      (targetRole
+        ? [
+            targetRole.roleTitle,
+            ...targetRole.requiredSkills,
+            ...targetRole.preferredTechnologies,
+          ].join(", ")
+        : undefined);
   const ai = await aiFactory({ content: resume.content, targetKeywords });
   const extracted = await callAIJson({
     system:

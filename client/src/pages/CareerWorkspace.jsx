@@ -211,7 +211,7 @@ const isRequired = (workspace, key, resumeFile) => {
   if (workspace === "dsa") return key === "topic";
   if (workspace === "project") return key === "githubUrl";
   if (workspace === "mentor") return key === "message";
-  if (workspace === "roadmap") return key === "role";
+  if (workspace === "roadmap") return false;
   return false;
 };
 
@@ -302,6 +302,25 @@ export default function CareerWorkspace({ workspace = "career" }) {
     } catch (requestError) {
       setError(
         requestError.error?.message || "Unable to update application stage.",
+      );
+    } finally {
+      setStageSaving(null);
+    }
+  };
+  const updateRoadmapStep = async (roadmapId, stepId, completed) => {
+    const busyKey = `${roadmapId}:${stepId}`;
+    setStageSaving(busyKey);
+    setError("");
+    try {
+      await api.patch(`/api/roadmaps/${roadmapId}/steps/${stepId}`, {
+        completed,
+      });
+      await api.post("/api/career/recalculate");
+      await Promise.all([loadHistory(), loadIntelligence()]);
+    } catch (requestError) {
+      setError(
+        requestError.error?.message ||
+          "Roadmap progress could not be saved. Retry.",
       );
     } finally {
       setStageSaving(null);
@@ -406,8 +425,16 @@ export default function CareerWorkspace({ workspace = "career" }) {
         setMentorSessionId(response.data.data.sessionId);
       setProgress("Refreshing saved career evidenceâ€¦");
       const refreshes = [loadHistory()];
-      if (intelligenceWorkspaces.has(workspace))
-        refreshes.push(loadIntelligence());
+      if (workspace !== "mentor") {
+        try {
+          await api.post("/api/career/recalculate");
+          refreshes.push(loadIntelligence());
+        } catch {
+          setIntelligenceError(
+            "Your work was saved, but Career Intelligence could not be refreshed. Retry from the Career Intelligence page.",
+          );
+        }
+      }
       await Promise.all(refreshes);
     } catch (requestError) {
       setError(
@@ -629,16 +656,18 @@ export default function CareerWorkspace({ workspace = "career" }) {
                 ) : (
                   <input
                     required={
-                      ![
-                        "company",
-                        "profileUrl",
-                        "graduationYear",
-                        "degree",
-                        "experienceLevel",
-                        "location",
-                        "preferredLocations",
-                        "workPreference",
-                      ].includes(key)
+                      workspace === "roadmap"
+                        ? false
+                        : ![
+                            "company",
+                            "profileUrl",
+                            "graduationYear",
+                            "degree",
+                            "experienceLevel",
+                            "location",
+                            "preferredLocations",
+                            "workPreference",
+                          ].includes(key)
                     }
                     type={kind === "number" ? "number" : "text"}
                     min={kind === "number" ? 0 : undefined}
@@ -810,6 +839,33 @@ export default function CareerWorkspace({ workspace = "career" }) {
                         <option>OFFER</option>
                         <option>REJECTED</option>
                       </select>
+                    )}
+                    {workspace === "roadmap" && item.steps?.length > 0 && (
+                      <div className="mt-3 w-full space-y-2">
+                        <p className="text-sm font-semibold">
+                          Learning steps · {item.progress || 0}% complete
+                        </p>
+                        {item.steps.map((step) => (
+                          <label
+                            key={step.id}
+                            className="flex items-start gap-2 rounded-md bg-slate-50 p-2 text-sm"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(step.completed)}
+                              disabled={stageSaving === `${item.id}:${step.id}`}
+                              onChange={(event) =>
+                                updateRoadmapStep(
+                                  item.id,
+                                  step.id,
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                            <span>{step.title}</span>
+                          </label>
+                        ))}
+                      </div>
                     )}
                     {workspace === "resume" && item._count?.versions > 0 && (
                       <button

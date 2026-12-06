@@ -31,6 +31,13 @@ test("readiness is withheld until at least two real scored dimensions exist", ()
 });
 
 test("readiness normalizes justified weights over available evidence and explains contributions", () => {
+  assert.equal(
+    Object.values(buildCareerIntelligence({}).readiness.weightingMethod).reduce(
+      (sum, value) => sum + value,
+      0,
+    ),
+    100,
+  );
   const result = buildCareerIntelligence({
     resumes: [
       {
@@ -111,7 +118,7 @@ test("target-role gaps use saved requirements and skill evidence without inventi
   );
   assert.equal(
     analysis.gaps.find((item) => item.skill === "Redis").status,
-    "DEVELOPING",
+    "MISSING",
   );
   assert.equal(
     analysis.gaps.find((item) => item.skill === "Redis").targetLevel,
@@ -225,4 +232,90 @@ test("milestones require persisted evidence rather than user clicks", () => {
     milestones.map((item) => item.code),
     ["ATS_90", "FIRST_INTERVIEW_FEEDBACK", "READINESS_70", "OFFER_RECEIVED"],
   );
+});
+
+test("skill gaps do not treat one AI-only mention as skill capability", () => {
+  const analysis = analyzeTargetRoleGaps({
+    targetRole: { roleTitle: "Engineer", requiredSkills: ["React"] },
+    skills: [
+      {
+        name: "React",
+        evidence: [
+          {
+            sourceType: "RESUME",
+            origin: "AI_DERIVED",
+            claim: "Mentioned in resume",
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(analysis.gaps[0].status, "MISSING");
+  assert.equal(analysis.coverageScore, 0);
+});
+
+test("LinkedIn and placement outcomes contribute only when saved evidence exists", () => {
+  const applications = [
+    ...Array.from({ length: 3 }, (_, index) => ({
+      id: `a${index}`,
+      role: "Frontend Engineer",
+      status: "TECHNICAL",
+    })),
+    ...Array.from({ length: 2 }, (_, index) => ({
+      id: `b${index}`,
+      role: "Frontend Engineer",
+      status: "REJECTED",
+    })),
+  ];
+  const result = buildCareerIntelligence({
+    linkedIn: [
+      {
+        id: "li1",
+        recruiterVisibilityScore: 74,
+        updatedAt: new Date("2026-12-01"),
+      },
+    ],
+    applications,
+    now: new Date("2026-12-05T00:00:00Z"),
+  });
+  assert.equal(
+    result.readiness.dimensions.find((item) => item.key === "linkedIn").score,
+    74,
+  );
+  assert.equal(result.placementPatterns.length, 1);
+  assert.equal(result.placementPatterns[0].sampleSize, 5);
+  assert.equal(result.placementPatterns[0].interviewConversion, 60);
+});
+
+test("roadmap completion milestones require completed saved steps", () => {
+  assert.equal(
+    collectCareerMilestones({ roadmaps: [{ steps: [{ completed: false }] }] })
+      .length,
+    0,
+  );
+  assert.ok(
+    collectCareerMilestones({
+      roadmaps: [{ steps: [{ completed: true }] }],
+    }).some((item) => item.code === "ROADMAP_STEP_COMPLETED"),
+  );
+});
+
+test("interview weaknesses remain labeled hypotheses and gain evidence through repeated interviews", () => {
+  const result = buildCareerIntelligence({
+    interviews: [
+      {
+        id: "i1",
+        role: "Backend Engineer",
+        feedback: [{ raw: { weaknesses: ["Explain database trade-offs"] } }],
+      },
+      {
+        id: "i2",
+        role: "Backend Engineer",
+        feedback: [{ raw: { weaknesses: ["Explain database trade-offs"] } }],
+      },
+    ],
+  });
+  assert.equal(result.interviewWeaknessSignals[0].occurrences, 2);
+  assert.equal(result.interviewWeaknessSignals[0].source, "AI_HYPOTHESIS");
+  assert.equal(result.interviewWeaknessSignals[0].confidence, "LOW");
 });

@@ -10,6 +10,7 @@ import {
   selectTopKContext,
 } from "../../shared/algorithms/ranking.algorithm.js";
 import { getPagination, paginatedResponse } from "../../shared/pagination.js";
+import { loadCareerIntelligence } from "../careerProfile/careerIntelligence.service.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -42,45 +43,77 @@ export const mentorChat = asyncHandler(async (req, res) => {
     })
     .strict()
     .parse(req.body);
-  const [profile, resumes, interviews, dsa, placements, roadmaps, skills] =
-    await Promise.all([
-      prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
-      prisma.resume.findMany({
-        where: { userId: req.prismaUserId },
-        include: { analyses: { orderBy: { createdAt: "desc" }, take: 1 } },
-        orderBy: { createdAt: "desc" },
-        take: 3,
-      }),
-      prisma.interview.findMany({
-        where: { userId: req.prismaUserId },
-        include: { feedback: true },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      }),
-      prisma.dSAAssessment.findMany({
-        where: { userId: req.prismaUserId },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-      }),
-      prisma.placementApplication.findMany({
-        where: { userId: req.prismaUserId },
-        orderBy: { updatedAt: "desc" },
-        take: 30,
-      }),
-      prisma.roadmap.findMany({
-        where: { userId: req.prismaUserId },
-        include: { steps: true },
-        orderBy: { updatedAt: "desc" },
-        take: 3,
-      }),
-      prisma.userSkill.findMany({
-        where: { userId: req.prismaUserId },
-        select: { name: true, level: true, category: true },
-      }),
-    ]);
+  const intelligence = await loadCareerIntelligence(
+    prisma,
+    req.prismaUserId,
+    new Date(),
+    {
+      resumes: 3,
+      projects: 10,
+      interviews: 10,
+      assessments: 20,
+      submissions: 30,
+      jobs: 30,
+      applications: 30,
+      linkedIn: 3,
+      roadmaps: 3,
+      skills: 100,
+      evidencePerSkill: 30,
+    },
+  );
+  const profile = intelligence.sourceSummary.profile;
+  const goals = profile?.goals || [];
+  const targetRoles = profile?.targetRoles || [];
+  const resumes = intelligence.data.resumes;
+  const interviews = intelligence.data.interviews;
+  const dsa = intelligence.data.dsa;
+  const placements = intelligence.data.placements;
+  const roadmaps = intelligence.data.roadmaps || [];
+  const skills = intelligence.data.skills;
   const contextItems = [
-    { type: "career-profile", text: JSON.stringify(profile || {}) },
-    { type: "skills", text: JSON.stringify(skills) },
+    {
+      type: "career-goals-and-target-role",
+      text: JSON.stringify({
+        targetRole:
+          targetRoles.find((item) => item.isPrimary) || targetRoles[0] || null,
+        goals: goals.filter((item) => item.status === "ACTIVE").slice(0, 3),
+        education: profile?.education,
+        experienceLevel: profile?.experienceLevel,
+      }),
+    },
+    {
+      type: "skills-and-evidence",
+      text: JSON.stringify(
+        skills
+          .slice(0, 40)
+          .map(({ name, level, confidenceLevel, evidence }) => ({
+            name,
+            level,
+            confidence: confidenceLevel,
+            sources: [
+              ...new Set((evidence || []).map((item) => item.sourceType)),
+            ],
+          })),
+      ),
+    },
+    {
+      type: "career-intelligence-summary",
+      text: JSON.stringify({
+        readiness: {
+          score: intelligence.readiness.score,
+          confidence: intelligence.readiness.confidence,
+        },
+        strengths: intelligence.readiness.strengths.slice(0, 4),
+        weaknesses: intelligence.readiness.weaknesses.slice(0, 4),
+        largestSkillGaps: intelligence.targetRoleAnalysis.gaps.slice(0, 5),
+        interviewWeaknessSignals: intelligence.interviewWeaknessSignals.slice(
+          0,
+          5,
+        ),
+        nextBestAction: intelligence.actions[0] || null,
+        risks: intelligence.risks.slice(0, 3),
+      }),
+    },
     ...resumes.map((item) => ({
       type: "resume",
       text: JSON.stringify({ title: item.title, analysis: item.analyses[0] }),
@@ -115,6 +148,32 @@ export const mentorChat = asyncHandler(async (req, res) => {
         role: item.role,
         progress: item.progress,
         steps: item.steps,
+      }),
+    })),
+    ...intelligence.data.projects.slice(0, 3).map((item) => ({
+      type: "project-evidence",
+      text: JSON.stringify({
+        githubUrl: item.githubUrl,
+        projectScore: item.projectScore,
+        resumeValueScore: item.resumeValueScore,
+        architectureReview: item.architectureReview,
+      }),
+    })),
+    ...intelligence.data.jobs.slice(0, 5).map((item) => ({
+      type: "job-match",
+      text: JSON.stringify({
+        role: item.role,
+        company: item.company,
+        matchPercentage: item.matchPercentage,
+        missingSkills: item.missingSkills,
+      }),
+    })),
+    ...(intelligence.data.linkedIn || []).slice(0, 1).map((item) => ({
+      type: "linkedin-analysis",
+      text: JSON.stringify({
+        headline: item.headline,
+        keywords: item.keywords,
+        recruiterVisibilityScore: item.recruiterVisibilityScore,
       }),
     })),
   ];

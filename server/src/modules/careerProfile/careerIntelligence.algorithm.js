@@ -4,9 +4,10 @@ const DIMENSION_WEIGHTS = Object.freeze({
   projects: 15,
   dsa: 15,
   interview: 15,
-  jobCompatibility: 10,
+  jobCompatibility: 5,
   communication: 5,
   consistency: 5,
+  linkedIn: 5,
 });
 
 const clamp = (value, min = 0, max = 100) =>
@@ -72,7 +73,18 @@ const dimension = ({
 
 const skillState = (skill) => {
   if (!skill) return { rank: 0, label: "MISSING" };
-  const rank = proficiencyRank(skill.level) || (skill.evidence?.length ? 2 : 0);
+  const rank =
+    proficiencyRank(skill.level) ||
+    (() => {
+      const independentEvidence = (skill.evidence || []).filter(
+        (item) => item.origin !== "AI_DERIVED",
+      );
+      if (!independentEvidence.length) return 0;
+      const sourceCount = new Set(
+        independentEvidence.map((item) => item.sourceType),
+      ).size;
+      return independentEvidence.length >= 2 && sourceCount >= 2 ? 2 : 1;
+    })();
   return { rank, label: rankLabel(rank) };
 };
 
@@ -219,6 +231,8 @@ export const buildCareerIntelligence = ({
   submissions = [],
   jobMatches = [],
   applications = [],
+  linkedIn = [],
+  roadmaps = [],
   now = new Date(),
 }) => {
   const primaryRole =
@@ -232,23 +246,22 @@ export const buildCareerIntelligence = ({
   });
   const latestResume = resumes[0] || null;
   const latestAnalysis = latestResume?.analyses?.[0] || null;
-  const technicalSkillsScore =
-    primaryRole?.requiredSkills?.length && skills.length
-      ? Math.round(
-          (targetRoleAnalysis.coveredCount /
-            targetRoleAnalysis.requirementCount) *
-            100,
-        )
-      : average(
-          skills
-            .map(
-              (skill) =>
-                ({ BEGINNER: 25, INTERMEDIATE: 50, ADVANCED: 75, EXPERT: 90 })[
-                  String(skill.level || "").toUpperCase()
-                ],
-            )
-            .filter(Number.isFinite),
-        );
+  const technicalSkillsScore = targetRoleAnalysis.requirementCount
+    ? Math.round(
+        (targetRoleAnalysis.coveredCount /
+          targetRoleAnalysis.requirementCount) *
+          100,
+      )
+    : average(
+        skills
+          .map(
+            (skill) =>
+              ({ BEGINNER: 25, INTERMEDIATE: 50, ADVANCED: 75, EXPERT: 90 })[
+                String(skill.level || "").toUpperCase()
+              ],
+          )
+          .filter(Number.isFinite),
+      );
   const scoredProjectValues = projects
     .map(
       (item) =>
@@ -260,6 +273,7 @@ export const buildCareerIntelligence = ({
     (interview.feedback || []).map((item) => ({
       ...item,
       role: interview.role,
+      interviewId: interview.id,
     })),
   );
   const dsaValues = [
@@ -272,6 +286,36 @@ export const buildCareerIntelligence = ({
   const communicationValues = feedback
     .map((item) => item.communication)
     .filter(validScore);
+  const latestLinkedIn = linkedIn[0] || null;
+  const weaknessEvidence = new Map();
+  for (const item of feedback) {
+    const raw = item.raw && typeof item.raw === "object" ? item.raw : {};
+    const statements = [
+      ...(Array.isArray(raw.weaknesses) ? raw.weaknesses : []),
+      ...(Array.isArray(raw.improvementTips) ? raw.improvementTips : []),
+    ].filter((value) => typeof value === "string" && value.trim());
+    for (const statement of new Set(statements.map((value) => value.trim()))) {
+      const key = normalized(statement);
+      const entry = weaknessEvidence.get(key) || {
+        weakness: statement.trim(),
+        roles: new Set(),
+        interviewIds: new Set(),
+      };
+      entry.roles.add(item.role);
+      if (item.interviewId) entry.interviewIds.add(item.interviewId);
+      weaknessEvidence.set(key, entry);
+    }
+  }
+  const interviewWeaknessSignals = [...weaknessEvidence.values()]
+    .map((item) => ({
+      weakness: item.weakness,
+      roles: [...item.roles],
+      occurrences: item.interviewIds.size,
+      confidence: item.interviewIds.size >= 3 ? "MEDIUM" : "LOW",
+      source: "AI_HYPOTHESIS",
+    }))
+    .sort((a, b) => b.occurrences - a.occurrences)
+    .slice(0, 10);
   const practiceDates = [...dsaAssessments, ...submissions]
     .map((item) => dateValue(item.createdAt))
     .filter((time) => time !== null && time >= now.getTime() - 30 * 86400000)
@@ -282,9 +326,13 @@ export const buildCareerIntelligence = ({
       key: "technicalSkills",
       title: "Target skill coverage",
       score: technicalSkillsScore,
-      count: skills.reduce(
-        (sum, skill) => sum + (skill.evidence?.length || (skill.level ? 1 : 0)),
-        0,
+      count: Math.max(
+        targetRoleAnalysis.requirementCount ? 1 : 0,
+        skills.reduce(
+          (sum, skill) =>
+            sum + (skill.evidence?.length || (skill.level ? 1 : 0)),
+          0,
+        ),
       ),
       diversity:
         new Set(
@@ -463,6 +511,27 @@ export const buildCareerIntelligence = ({
           ? [
               "Practice activity occurred on fewer than 3 days in the last 30 days",
             ]
+          : [],
+    }),
+    dimension({
+      key: "linkedIn",
+      title: "LinkedIn role alignment",
+      score: latestLinkedIn?.recruiterVisibilityScore,
+      count: latestLinkedIn ? 1 : 0,
+      evidence: latestLinkedIn
+        ? [
+            `Latest saved LinkedIn analysis${latestLinkedIn.updatedAt ? ` updated ${new Date(latestLinkedIn.updatedAt).toISOString().slice(0, 10)}` : ""}.`,
+          ]
+        : [],
+      explanation:
+        "Deterministic keyword and profile-completeness score from the latest saved LinkedIn analysis.",
+      strengths:
+        latestLinkedIn?.recruiterVisibilityScore >= 70
+          ? ["Latest LinkedIn analysis scored at least 70/100"]
+          : [],
+      weaknesses:
+        latestLinkedIn?.recruiterVisibilityScore < 60
+          ? ["Latest LinkedIn analysis scored below 60/100"]
           : [],
     }),
   ];
@@ -670,6 +739,21 @@ export const buildCareerIntelligence = ({
       source: "ALGORITHMIC",
       targetModule: "dsa",
     });
+  const latestLinkedInTime = dateValue(
+    latestLinkedIn?.updatedAt || latestLinkedIn?.createdAt,
+  );
+  if (
+    latestLinkedInTime !== null &&
+    now.getTime() - latestLinkedInTime > 180 * 86400000
+  )
+    risks.push({
+      code: "STALE_LINKEDIN_ANALYSIS",
+      title: "LinkedIn profile analysis may be out of date",
+      explanation:
+        "The latest saved LinkedIn analysis is more than 180 days old.",
+      source: "ALGORITHMIC",
+      targetModule: "linkedin",
+    });
   for (const match of jobMatches
     .filter((item) => item.matchPercentage >= 75)
     .slice(0, 3))
@@ -716,7 +800,7 @@ export const buildCareerIntelligence = ({
       impact: topGap.impact,
       effort: topGap.effort,
       source: "TARGET_ROLE_AND_JOB_EVIDENCE",
-      targetModule: "career",
+      targetModule: "roadmap",
       priorityFactors: {
         impact: topGap.impact === "HIGH" ? 3 : 2,
         relevance: 3,
@@ -762,7 +846,9 @@ export const buildCareerIntelligence = ({
                 ? "Review the gaps in your saved job matches"
                 : lowestDimension.key === "resume"
                   ? "Improve and reanalyze your resume"
-                  : "Add evidence for your technical skills",
+                  : lowestDimension.key === "linkedIn"
+                    ? "Refresh your LinkedIn profile analysis"
+                    : "Add evidence for your technical skills",
       reason: `${lowestDimension.title} is the lowest measured readiness dimension at ${lowestDimension.score}/100.`,
       impact: "HIGH",
       effort: "30–60 minutes",
@@ -773,7 +859,9 @@ export const buildCareerIntelligence = ({
           : lowestDimension.key === "interview" ||
               lowestDimension.key === "communication"
             ? "interviews"
-            : lowestDimension.key,
+            : lowestDimension.key === "linkedIn"
+              ? "linkedin"
+              : lowestDimension.key,
       priorityFactors: {
         impact: 3,
         relevance: 2,
@@ -861,6 +949,8 @@ export const buildCareerIntelligence = ({
     submissions,
     jobMatches,
     applications,
+    linkedIn,
+    roadmaps,
   };
   const data = {
     profile,
@@ -872,7 +962,41 @@ export const buildCareerIntelligence = ({
     placements: applications,
     jobs: jobMatches,
     skills,
+    linkedIn,
+    roadmaps,
   };
+  const placementGroups = applications.reduce((groups, item) => {
+    if (!item.role?.trim()) return groups;
+    const key = normalized(item.role);
+    const group = groups.get(key) || {
+      role: item.role.trim(),
+      applications: 0,
+      interviews: 0,
+      offers: 0,
+      rejections: 0,
+    };
+    group.applications += 1;
+    if (
+      ["OA_CLEARED", "TECHNICAL", "HR", "INTERVIEW", "OFFER"].includes(
+        item.status,
+      )
+    )
+      group.interviews += 1;
+    if (item.status === "OFFER") group.offers += 1;
+    if (item.status === "REJECTED") group.rejections += 1;
+    groups.set(key, group);
+    return groups;
+  }, new Map());
+  const placementPatterns = [...placementGroups.values()]
+    .filter((item) => item.applications >= 5)
+    .map((item) => ({
+      ...item,
+      interviewConversion: Math.round(
+        (item.interviews / item.applications) * 100,
+      ),
+      sampleSize: item.applications,
+      source: "ALGORITHMIC",
+    }));
   return {
     generatedAt: now,
     source: "HYBRID",
@@ -896,6 +1020,8 @@ export const buildCareerIntelligence = ({
     risks,
     opportunities,
     actions,
+    placementPatterns,
+    interviewWeaknessSignals,
     milestones: collectCareerMilestones({
       profile,
       resumes,
@@ -903,6 +1029,8 @@ export const buildCareerIntelligence = ({
       dsaAssessments,
       submissions,
       applications,
+      roadmaps,
+      targetRoleAnalysis,
       readinessScore,
     }),
     practiceDaysLast30: practiceDays,
@@ -916,6 +1044,8 @@ export const collectCareerMilestones = ({
   dsaAssessments = [],
   submissions = [],
   applications = [],
+  roadmaps = [],
+  targetRoleAnalysis,
   readinessScore,
 }) => {
   const milestones = [];
@@ -972,6 +1102,58 @@ export const collectCareerMilestones = ({
       description: "An offer is recorded in placement tracking.",
       source: "USER_PROVIDED",
     });
+  const completedRoadmapSteps = roadmaps.flatMap((roadmap) =>
+    (roadmap.steps || [])
+      .filter((step) => step.completed)
+      .map((step) => ({ roadmap, step })),
+  );
+  if (completedRoadmapSteps.length)
+    milestones.push({
+      code: "ROADMAP_STEP_COMPLETED",
+      title: "Career roadmap progress",
+      description: `${completedRoadmapSteps.length} roadmap learning step${completedRoadmapSteps.length === 1 ? "" : "s"} completed.`,
+      source: "DETERMINISTIC",
+      metadata: { completedSteps: completedRoadmapSteps.length },
+    });
+  const completedStepSkills = new Set(
+    completedRoadmapSteps.flatMap(({ step }) =>
+      [...(step.skills || []), ...(step.technologies || [])].map(normalized),
+    ),
+  );
+  for (const gap of targetRoleAnalysis?.gaps || [])
+    if (
+      gap.importance === "HIGH" &&
+      completedStepSkills.has(normalized(gap.skill))
+    )
+      milestones.push({
+        code: `HIGH_PRIORITY_GAP_LEARNING:${normalized(gap.skill)}`,
+        title: `Learning step completed for ${gap.skill}`,
+        description: `A roadmap learning step related to the high-priority ${gap.skill} gap was marked complete. Further evidence is needed to establish proficiency.`,
+        source: "HYBRID",
+        metadata: { skill: gap.skill, learningEvidenceOnly: true },
+      });
+  const interviewScores = interviews
+    .flatMap((item) => item.feedback || [])
+    .filter((item) => validScore(item.finalScore))
+    .sort(
+      (a, b) => (dateValue(a.createdAt) || 0) - (dateValue(b.createdAt) || 0),
+    );
+  if (interviewScores.length >= 6) {
+    const prior = average(
+      interviewScores.slice(-6, -3).map((item) => item.finalScore),
+    );
+    const recent = average(
+      interviewScores.slice(-3).map((item) => item.finalScore),
+    );
+    if (recent - prior >= 8)
+      milestones.push({
+        code: "INTERVIEW_IMPROVEMENT",
+        title: "Interview performance improved",
+        description: `The latest three interview scores average ${recent}, up from ${prior}.`,
+        source: "DETERMINISTIC",
+        metadata: { recentAverage: recent, previousAverage: prior },
+      });
+  }
   if (profile?.targetRoles?.length && resumes.length)
     milestones.push({
       code: "ROLE_AND_RESUME",

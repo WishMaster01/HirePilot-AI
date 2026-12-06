@@ -55,7 +55,15 @@ export const analyzeJobMatches = asyncHandler(async (req, res) => {
     .strict()
     .parse(req.body);
   const [profile, savedSkills, resume] = await Promise.all([
-    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
+    prisma.careerProfile.findUnique({
+      where: { userId: req.prismaUserId },
+      include: {
+        targetRoles: {
+          orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+          take: 10,
+        },
+      },
+    }),
     prisma.userSkill.findMany({
       where: { userId: req.prismaUserId },
       select: { name: true, level: true },
@@ -69,13 +77,20 @@ export const analyzeJobMatches = asyncHandler(async (req, res) => {
           orderBy: { updatedAt: "desc" },
         }),
   ]);
+  const primaryTargetRole =
+    profile?.targetRoles?.find((item) => item.isPrimary) ||
+    profile?.targetRoles?.[0] ||
+    null;
   if (body.resumeId && !resume)
     throw Object.assign(new Error("Resume not found"), { statusCode: 404 });
   const careerDNA = {
     education: profile?.education,
     experience: profile?.experience,
     projects: profile?.projects || [],
-    interests: profile?.interests || [],
+    interests:
+      profile?.targetRoles?.map((item) => item.roleTitle) ||
+      profile?.interests ||
+      [],
     skills: [
       ...new Set([
         ...(profile?.techStack || []),
@@ -86,7 +101,20 @@ export const analyzeJobMatches = asyncHandler(async (req, res) => {
   const resumeText = resume?.content || body.resumeText;
   const targetRoles = body.targetRoles?.length
     ? body.targetRoles
-    : profile?.interests || [];
+    : primaryTargetRole
+      ? [primaryTargetRole.roleTitle]
+      : profile?.interests || [];
+  careerDNA.targetRole = primaryTargetRole
+    ? {
+        roleTitle: primaryTargetRole.roleTitle,
+        seniority: primaryTargetRole.seniority,
+        requiredSkills: primaryTargetRole.requiredSkills,
+        preferredTechnologies: primaryTargetRole.preferredTechnologies,
+        locations: primaryTargetRole.locations,
+        targetCompanies: primaryTargetRole.targetCompanies,
+        employmentType: primaryTargetRole.employmentType,
+      }
+    : null;
   careerDNA.interests = targetRoles;
   const ai = await analyzeJobMatchAI({
     resumeText,

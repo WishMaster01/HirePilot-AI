@@ -18,6 +18,10 @@ flowchart TD
   AI --> Providers[Gemini or OpenRouter]
   Modules --> Prisma[Prisma]
   Prisma --> DB[(PostgreSQL)]
+  CareerDNA[Career DNA + evidence] --> Intelligence[Career Intelligence]
+  Intelligence --> Actions[Prioritized actions]
+  Actions --> Modules
+  Modules -->|saved outcomes and evidence| CareerDNA
   API --> Razorpay[Razorpay orders and webhooks]
   Worker[Video analysis worker] --> Modules
 ```
@@ -26,8 +30,8 @@ flowchart TD
 - **Backend:** `server/src/modules` owns feature routes/controllers/validators; shared middleware handles auth, validation, rate limits, errors, uploads, and request observability.
 - **Data:** PostgreSQL is accessed through Prisma. Versioned migrations are in `server/prisma/migrations`. Apply deployed migrations with `npm run prisma:deploy`; never use a database reset against real data.
 - **Career DNA:** The existing `CareerProfile` remains the canonical identity record. `UserSkill` is the canonical skill record; evidence rows identify their source and whether they are user-provided, deterministic, AI-derived, or hybrid. Confidence is calculated from accumulated evidence. AI extraction alone does not set a proficiency level. Target roles and goals are profile-owned records.
-- **Career Intelligence:** `/api/career/intelligence` derives readiness from available persisted dimensions with normalized weights (technical coverage 20%, resume 15%, projects 15%, DSA 15%, interview 15%, saved-job compatibility 10%, communication 5%, and 30-day practice consistency 5%). Missing dimensions are excluded; the score is withheld until two scored dimensions exist. Snapshots are deduplicated by source fingerprint. Role gaps use saved role/job requirements and evidence-backed user skills. Action completion records an outcome but never changes readiness without new evidence.
-- **Career history:** Recalculation records deduplicated source events, readiness snapshots, prioritized actions, and evidence-triggered milestones in the career domain tables. APIs are scoped to the authenticated user: `/api/career/readiness`, `/api/career/skill-gaps`, `/api/career/actions`, `/api/career/progress`, `/api/career/timeline`, `/api/career/milestones`, and `/api/career/recalculate`.
+- **Career Intelligence:** `/api/career/intelligence` derives readiness from available persisted dimensions with normalized weights (technical coverage 20%, resume 15%, projects 15%, DSA 15%, interview 15%, saved-job compatibility 5%, communication 5%, 30-day practice consistency 5%, and LinkedIn role alignment 5%). Missing dimensions are excluded; the score is withheld until two scored dimensions exist. Snapshots are deduplicated by source fingerprint. Role gaps use saved role/job requirements and accumulated non-AI evidence; a lone AI-extracted skill mention does not establish capability. Application patterns appear only for role groups with at least five tracked applications.
+- **Cross-module actions and history:** Resume, project, interview, DSA, job, placement, LinkedIn, and roadmap data feed Career Intelligence. Job matching, LinkedIn analysis, roadmaps, and mentor context use the saved target role and relevant evidence. Roadmap steps have owner-checked completion; completion is recorded as user-reported learning activity, not demonstrated proficiency. Recalculation records deduplicated source events, readiness snapshots, prioritized actions, and evidence-triggered milestones. Completing a career action alone never changes readiness. Career APIs are scoped to the authenticated user: `/api/career/readiness`, `/api/career/skill-gaps`, `/api/career/actions`, `/api/career/progress`, `/api/career/timeline`, `/api/career/milestones`, and `/api/career/recalculate`.
 - **AI:** feature services call the shared provider layer, extract and validate structured results, and record usage. Configure one provider key on the server.
 - **Long work:** video analysis has a separate worker entry point (`npm run worker:video-analysis`); deploy and monitor it separately when that workflow is enabled.
 

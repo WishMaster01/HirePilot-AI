@@ -123,8 +123,11 @@ const outputSchemas = {
       correctness: score.optional(),
       finalScore: score.optional(),
       feedback: z.string().trim().min(1).optional(),
+      topic: z.string().trim().max(120).optional(),
+      weaknesses: stringList.optional(),
       strengths: stringList.optional(),
       improvementTips: stringList.optional(),
+      areasToImprove: stringList.optional(),
     })
     .passthrough()
     .refine(

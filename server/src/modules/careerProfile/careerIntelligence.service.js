@@ -10,6 +10,10 @@ const LIMIT = Object.freeze({
   submissions: 150,
   jobs: 100,
   applications: 100,
+  linkedIn: 20,
+  roadmaps: 20,
+  skills: 200,
+  evidencePerSkill: 50,
 });
 const fingerprint = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -18,7 +22,9 @@ export const loadCareerIntelligence = async (
   client,
   userId,
   now = new Date(),
+  limitOverrides = {},
 ) => {
+  const limits = { ...LIMIT, ...limitOverrides };
   const [
     profile,
     skills,
@@ -29,6 +35,8 @@ export const loadCareerIntelligence = async (
     submissions,
     jobMatches,
     applications,
+    linkedIn,
+    roadmaps,
   ] = await Promise.all([
     client.careerProfile.findUnique({
       where: { userId },
@@ -45,10 +53,11 @@ export const loadCareerIntelligence = async (
       include: {
         evidence: {
           orderBy: [{ sourceUpdatedAt: "desc" }, { createdAt: "desc" }],
+          take: limits.evidencePerSkill,
         },
       },
       orderBy: { name: "asc" },
-      take: 200,
+      take: limits.skills,
     }),
     client.resume.findMany({
       where: { userId },
@@ -71,7 +80,7 @@ export const loadCareerIntelligence = async (
         },
       },
       orderBy: { updatedAt: "desc" },
-      take: LIMIT.resumes,
+      take: limits.resumes,
     }),
     client.projectAnalysis.findMany({
       where: { userId },
@@ -85,7 +94,7 @@ export const loadCareerIntelligence = async (
         updatedAt: true,
       },
       orderBy: { updatedAt: "desc" },
-      take: LIMIT.projects,
+      take: limits.projects,
     }),
     client.interview.findMany({
       where: { userId },
@@ -106,13 +115,15 @@ export const loadCareerIntelligence = async (
             communication: true,
             confidence: true,
             correctness: true,
+            feedback: true,
+            raw: true,
             createdAt: true,
             updatedAt: true,
           },
         },
       },
       orderBy: { updatedAt: "desc" },
-      take: LIMIT.interviews,
+      take: limits.interviews,
     }),
     client.dSAAssessment.findMany({
       where: { userId },
@@ -126,7 +137,7 @@ export const loadCareerIntelligence = async (
         updatedAt: true,
       },
       orderBy: { createdAt: "desc" },
-      take: LIMIT.assessments,
+      take: limits.assessments,
     }),
     client.codingSubmission.findMany({
       where: { userId },
@@ -142,7 +153,7 @@ export const loadCareerIntelligence = async (
         updatedAt: true,
       },
       orderBy: { createdAt: "desc" },
-      take: LIMIT.submissions,
+      take: limits.submissions,
     }),
     client.jobMatch.findMany({
       where: { userId },
@@ -157,7 +168,7 @@ export const loadCareerIntelligence = async (
         updatedAt: true,
       },
       orderBy: [{ matchPercentage: "desc" }, { updatedAt: "desc" }],
-      take: LIMIT.jobs,
+      take: limits.jobs,
     }),
     client.placementApplication.findMany({
       where: { userId },
@@ -170,7 +181,42 @@ export const loadCareerIntelligence = async (
         updatedAt: true,
       },
       orderBy: { updatedAt: "desc" },
-      take: LIMIT.applications,
+      take: limits.applications,
+    }),
+    client.linkedInAnalysis.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        headline: true,
+        keywords: true,
+        recruiterVisibilityScore: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: limits.linkedIn,
+    }),
+    client.roadmap.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        role: true,
+        progress: true,
+        updatedAt: true,
+        steps: {
+          select: {
+            id: true,
+            title: true,
+            skills: true,
+            completed: true,
+            updatedAt: true,
+          },
+          orderBy: { order: "asc" },
+          take: 50,
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: limits.roadmaps,
     }),
   ]);
   const intelligence = buildCareerIntelligence({
@@ -183,6 +229,8 @@ export const loadCareerIntelligence = async (
     submissions,
     jobMatches,
     applications,
+    linkedIn,
+    roadmaps,
     now,
   });
   const sourceFingerprint = fingerprint({
@@ -211,8 +259,16 @@ export const loadCareerIntelligence = async (
       status,
       updatedAt,
     ]),
+    linkedIn: linkedIn.map(({ id, updatedAt }) => [id, updatedAt]),
+    roadmaps: roadmaps.map(({ id, updatedAt, steps }) => [
+      id,
+      updatedAt,
+      steps.map((step) => [step.id, step.completed, step.updatedAt]),
+    ]),
   });
   intelligence.sourceFingerprint = sourceFingerprint;
+  intelligence.data.linkedIn = linkedIn;
+  intelligence.data.roadmaps = roadmaps;
   intelligence.dna = buildCareerDNASnapshot({
     profile,
     skills,
@@ -223,6 +279,8 @@ export const loadCareerIntelligence = async (
     submissions,
     jobs: jobMatches,
     placements: applications,
+    linkedIn,
+    roadmaps,
     generatedAt: now,
   });
   return intelligence;
@@ -236,12 +294,19 @@ const getSourceEvents = (intelligence) => {
       eventType,
       sourceType,
       sourceId: item.id,
-      dedupeKey: `${eventType}:${sourceType}:${item.id}`,
+      dedupeKey: `${eventType}:${sourceType}:${item.id}:${item.updatedAt ? new Date(item.updatedAt).toISOString() : "created"}`,
       metadata,
     });
   };
-  for (const resume of intelligence.data.resumes)
+  for (const resume of intelligence.data.resumes) {
     add("RESUME_UPDATED", "Resume", resume, { title: resume.title });
+    for (const analysis of resume.analyses || [])
+      add("RESUME_ANALYZED", "ResumeAnalysis", analysis, {
+        resumeId: resume.id,
+        type: analysis.type,
+        score: analysis.score,
+      });
+  }
   for (const project of intelligence.data.projects)
     add("PROJECT_ANALYZED", "ProjectAnalysis", project);
   for (const interview of intelligence.data.interviews)
@@ -279,6 +344,25 @@ const getSourceEvents = (intelligence) => {
       status: application.status,
     });
   }
+  for (const analysis of intelligence.data.linkedIn || [])
+    add("LINKEDIN_ANALYZED", "LinkedInAnalysis", analysis, {
+      headline: analysis.headline,
+      recruiterVisibilityScore: analysis.recruiterVisibilityScore,
+    });
+  for (const roadmap of intelligence.data.roadmaps || [])
+    for (const step of roadmap.steps || [])
+      if (step.completed)
+        events.push({
+          eventType: "ROADMAP_STEP_COMPLETED",
+          sourceType: "RoadmapStep",
+          sourceId: step.id,
+          dedupeKey: `ROADMAP_STEP_COMPLETED:RoadmapStep:${step.id}:${new Date(step.updatedAt).toISOString()}`,
+          metadata: {
+            roadmapId: roadmap.id,
+            role: roadmap.role,
+            title: step.title,
+          },
+        });
   for (const skill of intelligence.data.skills)
     for (const evidence of skill.evidence || [])
       add("SKILL_EVIDENCE_RECORDED", "CareerSkillEvidence", evidence, {

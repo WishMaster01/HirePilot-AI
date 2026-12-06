@@ -130,6 +130,23 @@ test("Career DNA snapshots connect saved source families without inventing missi
     resumes: [
       { id: "resume-1", title: "Main", updatedAt: new Date("2026-01-01") },
     ],
+    projects: [
+      {
+        id: "project-1",
+        githubUrl: "https://example.com/project",
+        projectScore: 82,
+        resumeValueScore: 78,
+        architectureReview: {
+          aiAnalysis: { strengths: ["Layered API"] },
+          algorithmAnalysis: {
+            architectureScore: 82,
+            layers: ["api", "services"],
+            securityFindings: [],
+            filePaths: ["Dockerfile", ".github/workflows/deploy.yml"],
+          },
+        },
+      },
+    ],
     interviews: [
       {
         id: "interview-1",
@@ -155,11 +172,37 @@ test("Career DNA snapshots connect saved source families without inventing missi
         status: "APPLIED",
       },
     ],
+    linkedIn: [
+      {
+        id: "linkedin-1",
+        headline: "Backend Engineer",
+        recruiterVisibilityScore: 73,
+      },
+    ],
+    roadmaps: [
+      {
+        id: "roadmap-1",
+        role: "Backend Engineer",
+        progress: 100,
+        steps: [
+          {
+            id: "step-1",
+            title: "Node.js APIs",
+            skills: ["Node.js"],
+            completed: true,
+          },
+        ],
+      },
+    ],
   });
   assert.equal(dna.profile, null);
   assert.equal(dna.hasEnoughData, true);
   assert.equal(dna.sources.resumes[0].id, "resume-1");
-  assert.equal(dna.sources.projects.length, 0);
+  assert.equal(dna.sources.projects[0].evidence.architectureScore, 82);
+  assert.equal(dna.sources.projects[0].evidence.deploymentFiles.length, 2);
+  assert.equal(dna.sources.projects[0].evidence.aiReviewAvailable, true);
+  assert.equal(dna.sources.linkedIn[0].recruiterVisibilityScore, 73);
+  assert.equal(dna.sources.roadmaps[0].steps[0].completed, true);
   assert.deepEqual(dna.targetRoles, []);
 });
 

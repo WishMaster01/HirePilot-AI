@@ -104,6 +104,7 @@ export const getCareerDashboardHandler = asyncHandler(async (req, res) => {
     targetRoleAnalysis: intelligence.targetRoleAnalysis,
     risks: intelligence.risks,
     opportunities: intelligence.opportunities,
+    placementPatterns: intelligence.placementPatterns,
     nextBestAction: intelligence.actions[0] || null,
   });
 });
@@ -149,11 +150,30 @@ export const getCareerProgressHandler = asyncHandler(async (req, res) => {
       ? dimension.score
       : null;
   const dimensionChanges = [];
-  for (const key of Object.keys(latest?.dimensions?.items || {})) {
-    const before = numericScore(previous?.dimensions?.items?.[key]);
-    const after = numericScore(latest?.dimensions?.items?.[key]);
+  const previousDimensions = Array.isArray(previous?.dimensions?.items)
+    ? previous.dimensions.items
+    : Object.entries(previous?.dimensions?.items || {}).map(([key, item]) => ({
+        key,
+        ...item,
+      }));
+  const latestDimensions = Array.isArray(latest?.dimensions?.items)
+    ? latest.dimensions.items
+    : Object.entries(latest?.dimensions?.items || {}).map(([key, item]) => ({
+        key,
+        ...item,
+      }));
+  for (const item of latestDimensions) {
+    const before = numericScore(
+      previousDimensions.find((value) => value.key === item.key),
+    );
+    const after = numericScore(item);
     if (before !== null && after !== null)
-      dimensionChanges.push({ key, before, after, change: after - before });
+      dimensionChanges.push({
+        key: item.key,
+        before,
+        after,
+        change: after - before,
+      });
   }
   return successResponse(res, "Career progress fetched", {
     ...progress,

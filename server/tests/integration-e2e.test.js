@@ -205,6 +205,45 @@ test("Integration & E2E: auth, ownership (IDOR), admin RBAC, core journey, payme
   );
   assert.equal(targetRoleIdor.status, 404);
 
+  // Roadmap completion belongs to the owner and creates learning evidence,
+  // never an automatic proficiency claim.
+  const roadmap = await prisma.roadmap.create({
+    data: {
+      userId: regA.json.id,
+      role: "Backend Engineer",
+      steps: {
+        create: [
+          {
+            title: "Practice Node.js APIs",
+            skills: ["Node.js"],
+            technologies: ["Express"],
+            order: 1,
+          },
+        ],
+      },
+    },
+    include: { steps: true },
+  });
+  const roadmapStepRes = await requestJson(
+    `/api/roadmaps/${roadmap.id}/steps/${roadmap.steps[0].id}`,
+    {
+      method: "PATCH",
+      cookie: cookieA,
+      body: { completed: true },
+    },
+  );
+  assert.equal(roadmapStepRes.status, 200);
+  assert.equal(roadmapStepRes.json.data.roadmap.progress, 100);
+  const roadmapStepIdor = await requestJson(
+    `/api/roadmaps/${roadmap.id}/steps/${roadmap.steps[0].id}`,
+    {
+      method: "PATCH",
+      cookie: cookieB,
+      body: { completed: false },
+    },
+  );
+  assert.equal(roadmapStepIdor.status, 404);
+
   const goalsRes = await requestJson("/api/career/goals", {
     method: "PUT",
     cookie: cookieA,
@@ -247,6 +286,22 @@ test("Integration & E2E: auth, ownership (IDOR), admin RBAC, core journey, payme
     cookie: cookieA,
   });
   assert.equal(recalcRes.status, 200);
+  const dnaAfterRoadmap = await requestJson("/api/career/dna", {
+    cookie: cookieA,
+  });
+  assert.equal(
+    dnaAfterRoadmap.json.data.sources.roadmaps[0].steps[0].completed,
+    true,
+  );
+  const nodeSkillAfterLearning = dnaAfterRoadmap.json.data.skills.find(
+    (skill) => skill.name === "Node.js",
+  );
+  assert.ok(
+    nodeSkillAfterLearning.evidence.some(
+      (item) => item.sourceId === roadmap.steps[0].id,
+    ),
+  );
+  assert.notEqual(nodeSkillAfterLearning.level, "ADVANCED");
   const action = recalcRes.json.data.persistedActions[0];
   if (action) {
     const actionsForA = await requestJson("/api/career/actions", {
@@ -339,6 +394,68 @@ test("Integration & E2E: auth, ownership (IDOR), admin RBAC, core journey, payme
     cookie: cookieA,
   });
   assert.equal(placementList.status, 200);
+  await prisma.linkedInAnalysis.create({
+    data: {
+      userId: regA.json.id,
+      headline: "Backend Engineer",
+      skills: ["Node.js"],
+      keywords: ["Node.js"],
+      recruiterVisibilityScore: 73,
+    },
+  });
+  await prisma.projectAnalysis.create({
+    data: {
+      userId: regA.json.id,
+      githubUrl: "https://example.com/e2e-project",
+      projectScore: 81,
+      interviewQuestions: [],
+      architectureReview: { algorithmAnalysis: { architectureScore: 81 } },
+    },
+  });
+  await prisma.placementApplication.createMany({
+    data: [
+      {
+        userId: regA.json.id,
+        company: "Example 1",
+        role: "Backend Engineer",
+        status: "TECHNICAL",
+      },
+      {
+        userId: regA.json.id,
+        company: "Example 2",
+        role: "Backend Engineer",
+        status: "OFFER",
+      },
+      {
+        userId: regA.json.id,
+        company: "Example 3",
+        role: "Backend Engineer",
+        status: "REJECTED",
+      },
+      {
+        userId: regA.json.id,
+        company: "Example 4",
+        role: "Backend Engineer",
+        status: "APPLIED",
+      },
+    ],
+  });
+  const integratedCareer = await requestJson("/api/career/intelligence", {
+    cookie: cookieA,
+  });
+  assert.equal(integratedCareer.status, 200);
+  assert.equal(integratedCareer.json.data.placementPatterns[0].sampleSize, 5);
+  assert.equal(
+    integratedCareer.json.data.readiness.dimensions.find(
+      (item) => item.key === "linkedIn",
+    )?.score,
+    73,
+  );
+  const dnaCrossModule = await requestJson("/api/career/dna", {
+    cookie: cookieA,
+  });
+  assert.equal(dnaCrossModule.json.data.sources.projects.length, 1);
+  assert.equal(dnaCrossModule.json.data.sources.linkedIn.length, 1);
 
   // Invalid placement status rejected (400)
   const badPlacement = await requestJson("/api/placements", {

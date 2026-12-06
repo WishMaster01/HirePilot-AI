@@ -12,6 +12,7 @@ import {
   generateLearningPath,
   topologicalSortSkills,
 } from "../../shared/algorithms/roadmapGraph.algorithm.js";
+import { recordCareerSkillEvidence } from "../careerProfile/careerDNA.service.js";
 
 const idSchema = z.object({ id: z.string().min(1) });
 const parse = (schema, value) => schema.parse(value);
@@ -59,21 +60,106 @@ export const generateRoadmap = asyncHandler(async (req, res) => {
       "A target role or required skills are needed.",
     )
     .parse(req.body);
-  const [profile, skills] = await Promise.all([
-    prisma.careerProfile.findUnique({ where: { userId: req.prismaUserId } }),
+  const [
+    profile,
+    skills,
+    interviews,
+    dsaAssessments,
+    previousRoadmaps,
+    projects,
+  ] = await Promise.all([
+    prisma.careerProfile.findUnique({
+      where: { userId: req.prismaUserId },
+      include: {
+        targetRoles: {
+          orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
+          take: 10,
+        },
+        goals: {
+          where: { status: "ACTIVE" },
+          orderBy: { updatedAt: "desc" },
+          take: 5,
+        },
+      },
+    }),
     prisma.userSkill.findMany({
       where: { userId: req.prismaUserId },
-      select: { name: true },
+      select: {
+        name: true,
+        level: true,
+        confidenceLevel: true,
+        evidence: {
+          select: { sourceType: true, origin: true, metadata: true },
+          take: 30,
+        },
+      },
+    }),
+    prisma.interview.findMany({
+      where: { userId: req.prismaUserId },
+      select: {
+        role: true,
+        feedback: {
+          select: { feedback: true, raw: true, createdAt: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+    }),
+    prisma.dSAAssessment.findMany({
+      where: { userId: req.prismaUserId },
+      select: { topic: true, score: true, weaknesses: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    }),
+    prisma.roadmap.findMany({
+      where: { userId: req.prismaUserId },
+      select: {
+        role: true,
+        progress: true,
+        steps: {
+          select: { title: true, skills: true, completed: true },
+          orderBy: { order: "asc" },
+          take: 30,
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 3,
+    }),
+    prisma.projectAnalysis.findMany({
+      where: { userId: req.prismaUserId },
+      select: {
+        githubUrl: true,
+        projectScore: true,
+        resumeValueScore: true,
+        architectureReview: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 3,
     }),
   ]);
   const knownSkills = [
     ...new Set([
-      ...(body.knownSkills || []),
       ...(profile?.techStack || []),
-      ...skills.map((item) => item.name),
+      ...skills
+        .filter(
+          (item) =>
+            item.level ||
+            item.evidence.some(
+              (evidence) =>
+                evidence.origin === "USER_PROVIDED" &&
+                evidence.metadata?.evidenceKind !== "LEARNING_ACTIVITY",
+            ),
+        )
+        .map((item) => item.name),
     ]),
   ];
-  const role = body.role || profile?.interests?.[0];
+  const primaryRole =
+    profile?.targetRoles?.find((item) => item.isPrimary) ||
+    profile?.targetRoles?.[0] ||
+    null;
+  const role = body.role || primaryRole?.roleTitle || profile?.interests?.[0];
   if (!role)
     throw Object.assign(
       new Error(
@@ -81,18 +167,100 @@ export const generateRoadmap = asyncHandler(async (req, res) => {
       ),
       { statusCode: 400 },
     );
+  const requiredSkills = body.requiredSkills || [
+    ...(primaryRole?.requiredSkills || []),
+    ...(primaryRole?.preferredTechnologies || []),
+  ];
+  const careerContext = {
+    targetRole: primaryRole
+      ? {
+          title: primaryRole.roleTitle,
+          seniority: primaryRole.seniority,
+          requiredSkills: primaryRole.requiredSkills,
+          preferredTechnologies: primaryRole.preferredTechnologies,
+        }
+      : { title: role },
+    skills: skills.map(({ name, level, confidenceLevel, evidence }) => ({
+      name,
+      level,
+      confidence: confidenceLevel,
+      evidenceSources: [...new Set(evidence.map((item) => item.sourceType))],
+    })),
+    completedLearning: previousRoadmaps
+      .flatMap((roadmap) =>
+        roadmap.steps
+          .filter((step) => step.completed)
+          .map((step) => ({
+            role: roadmap.role,
+            step: step.title,
+            skills: step.skills,
+          })),
+      )
+      .slice(0, 12),
+    skillGaps: requiredSkills.map((name) => ({
+      skill: name,
+      currentLevel:
+        skills.find((item) => item.name.toLowerCase() === name.toLowerCase())
+          ?.level || "UNVERIFIED",
+    })),
+    interviewWeaknesses: interviews
+      .flatMap((item) => {
+        const raw = item.feedback?.[0]?.raw;
+        const statements = [
+          ...(Array.isArray(raw?.weaknesses) ? raw.weaknesses : []),
+          ...(Array.isArray(raw?.areasToImprove) ? raw.areasToImprove : []),
+          ...(Array.isArray(raw?.improvementTips) ? raw.improvementTips : []),
+        ]
+          .filter((value) => typeof value === "string")
+          .slice(0, 5);
+        if (!statements.length && item.feedback?.[0]?.feedback)
+          statements.push(item.feedback[0].feedback.slice(0, 500));
+        return statements.map((weakness) => ({ role: item.role, weakness }));
+      })
+      .slice(0, 10),
+    dsaPerformance: dsaAssessments
+      .slice(0, 8)
+      .map(({ topic, score, weaknesses }) => ({ topic, score, weaknesses })),
+    projects: projects.map((project) => ({
+      githubUrl: project.githubUrl,
+      projectScore: project.projectScore,
+      resumeValueScore: project.resumeValueScore,
+      architectureScore:
+        project.architectureReview?.algorithmAnalysis?.architectureScore,
+      securityFindings: (
+        project.architectureReview?.algorithmAnalysis?.securityFindings || []
+      ).slice(0, 5),
+      strengths: (
+        project.architectureReview?.aiAnalysis?.strengths || []
+      ).slice(0, 5),
+      weaknesses: (
+        project.architectureReview?.aiAnalysis?.weaknesses || []
+      ).slice(0, 5),
+    })),
+    goals: (profile?.goals || []).map(({ title, description }) => ({
+      title,
+      description,
+    })),
+  };
   const ai = await generateRoadmapAI({
     ...body,
     role,
     knownSkills,
-    requiredSkills: body.requiredSkills || profile?.interests || [],
+    currentSkills: skills.map(({ name, level, confidenceLevel }) => ({
+      name,
+      level,
+      confidence: confidenceLevel,
+    })),
+    experienceLevel: profile?.experienceLevel,
+    careerContext,
+    requiredSkills,
   });
   const skillGraph = buildSkillGraph(body.skillsWithPrerequisites || []);
   const orderedSkills = topologicalSortSkills(skillGraph);
   const algorithmAnalysis = generateLearningPath(
     role,
     knownSkills,
-    orderedSkills.length ? orderedSkills : body.requiredSkills || [],
+    orderedSkills.length ? orderedSkills : requiredSkills,
   );
   await consumeCredits({
     userId: req.prismaUserId,
@@ -171,14 +339,26 @@ export const getRoadmap = asyncHandler(async (req, res) =>
 );
 
 export const updateRoadmapProgress = asyncHandler(async (req, res) => {
-  await assertOwned("roadmap", req.params.id, req.prismaUserId);
-  const body = parse(
+  parse(
     z.object({ progress: z.coerce.number().int().min(0).max(100) }).strict(),
     req.body,
   );
+  const roadmap = await assertOwned(
+    "roadmap",
+    req.params.id,
+    req.prismaUserId,
+    { steps: true },
+  );
+  const progress = roadmap.steps.length
+    ? Math.round(
+        (roadmap.steps.filter((step) => step.completed).length /
+          roadmap.steps.length) *
+          100,
+      )
+    : 0;
   await prisma.roadmap.updateMany({
-    where: { id: req.params.id, userId: req.prismaUserId },
-    data: body,
+    where: { id: roadmap.id, userId: req.prismaUserId },
+    data: { progress },
   });
   return successResponse(
     res,
@@ -187,6 +367,100 @@ export const updateRoadmapProgress = asyncHandler(async (req, res) => {
       steps: true,
     }),
   );
+});
+
+export const updateRoadmapStep = asyncHandler(async (req, res) => {
+  const params = z
+    .object({ id: z.string().min(1), stepId: z.string().min(1) })
+    .strict()
+    .parse(req.params);
+  const { completed } = z
+    .object({ completed: z.boolean() })
+    .strict()
+    .parse(req.body);
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const step = await tx.roadmapStep.findFirst({
+        where: {
+          id: params.stepId,
+          roadmapId: params.id,
+          roadmap: { userId: req.prismaUserId },
+        },
+        include: { roadmap: { select: { id: true, role: true } } },
+      });
+      if (!step)
+        throw Object.assign(new Error("Roadmap step not found"), {
+          statusCode: 404,
+        });
+      const updatedStep =
+        step.completed === completed
+          ? step
+          : await tx.roadmapStep.update({
+              where: { id: step.id },
+              data: { completed },
+            });
+      const steps = await tx.roadmapStep.findMany({
+        where: { roadmapId: step.roadmapId },
+        select: { id: true, completed: true },
+      });
+      const progress = steps.length
+        ? Math.round(
+            (steps.filter((item) => item.completed).length / steps.length) *
+              100,
+          )
+        : 0;
+      await tx.roadmap.updateMany({
+        where: { id: step.roadmapId, userId: req.prismaUserId },
+        data: { progress },
+      });
+      if (completed && !step.completed) {
+        for (const skillName of [
+          ...new Set([...step.skills, ...step.technologies]),
+        ]) {
+          await recordCareerSkillEvidence(tx, {
+            userId: req.prismaUserId,
+            skillName,
+            category: "LEARNING",
+            sourceType: "USER_PROFILE",
+            sourceId: step.id,
+            origin: "USER_PROVIDED",
+            claim: `User marked roadmap learning step “${step.title}” complete; this records learning activity, not proficiency.`,
+            qualityScore: 45,
+            sourceUpdatedAt: updatedStep.updatedAt,
+            metadata: {
+              roadmapId: step.roadmapId,
+              role: step.roadmap.role,
+              evidenceKind: "LEARNING_ACTIVITY",
+            },
+          });
+        }
+        await tx.careerEvent.createMany({
+          data: [
+            {
+              userId: req.prismaUserId,
+              eventType: "ROADMAP_STEP_COMPLETED",
+              sourceType: "RoadmapStep",
+              sourceId: step.id,
+              dedupeKey: `ROADMAP_STEP_COMPLETED:RoadmapStep:${step.id}:${updatedStep.updatedAt.toISOString()}`,
+              metadata: {
+                roadmapId: step.roadmapId,
+                role: step.roadmap.role,
+                title: step.title,
+              },
+            },
+          ],
+          skipDuplicates: true,
+        });
+      }
+      const roadmap = await tx.roadmap.findFirst({
+        where: { id: step.roadmapId, userId: req.prismaUserId },
+        include: { steps: { orderBy: { order: "asc" } } },
+      });
+      return { roadmap, updatedStep };
+    },
+    { maxWait: 10000, timeout: 30000 },
+  );
+  return successResponse(res, "Roadmap step updated", result);
 });
 
 export const deleteRoadmap = asyncHandler(async (req, res) => {

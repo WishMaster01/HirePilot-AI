@@ -1,9 +1,21 @@
 import { callAIJson } from "./baseAI.service.js";
 import { buildRoadmapPrompt } from "../../ai/prompts/roadmap.prompt.js";
 
-export const generateRoadmapAI = async ({ role, timeline = "4 months" }) => {
+export const generateRoadmapAI = async ({
+  role,
+  timeline = "4 months",
+  currentSkills = [],
+  experienceLevel,
+  careerContext = {},
+}) => {
   const result = await callAIJson({
-    prompt: buildRoadmapPrompt({ targetRole: role, timeline }),
+    prompt: buildRoadmapPrompt({
+      targetRole: role,
+      timeline,
+      currentSkills,
+      experienceLevel,
+      careerContext,
+    }),
     schemaName: "roadmap",
   });
   const data = result.data;

@@ -6,6 +6,7 @@ import { CREDIT_COSTS, consumeCredits } from "../../services/credit.service.js";
 
 import { generatePlacementReportAI } from "../../services/ai/placementAI.service.js";
 import { getPagination, paginatedResponse } from "../../shared/pagination.js";
+import { recalculateCareerIntelligence } from "../careerProfile/careerIntelligence.service.js";
 
 import {
   calculateApplicationStats,
@@ -55,6 +56,7 @@ export const createPlacement = asyncHandler(async (req, res) => {
   const placement = await prisma.placementApplication.create({
     data: { ...body, userId: req.prismaUserId },
   });
+  await recalculateCareerIntelligence(prisma, req.prismaUserId);
   return successResponse(res, "Placement saved", placement, 201);
 });
 
@@ -120,6 +122,7 @@ export const updatePlacement = asyncHandler(async (req, res) => {
     where: { id: req.params.id, userId: req.prismaUserId },
     data,
   });
+  await recalculateCareerIntelligence(prisma, req.prismaUserId);
   return successResponse(
     res,
     "Placement updated",

@@ -270,6 +270,8 @@ export const buildCareerDNASnapshot = ({
   submissions = [],
   jobs = [],
   placements = [],
+  linkedIn = [],
+  roadmaps = [],
   generatedAt = new Date(),
 }) => {
   const goals = profile?.goals || [];
@@ -299,11 +301,38 @@ export const buildCareerDNASnapshot = ({
       createdAt,
       updatedAt,
     })),
-    projects: projects.map(({ id, githubUrl, updatedAt }) => ({
-      id,
-      githubUrl,
-      updatedAt,
-    })),
+    projects: projects.map(
+      ({
+        id,
+        githubUrl,
+        projectScore,
+        resumeValueScore,
+        architectureReview,
+        updatedAt,
+      }) => {
+        const algorithm = architectureReview?.algorithmAnalysis || {};
+        const deploymentFiles = (algorithm.filePaths || []).filter((file) =>
+          /(^|\/)(dockerfile|docker-compose|\.github\/workflows|vercel\.json|netlify\.toml|render\.yaml|fly\.toml)/i.test(
+            String(file).replaceAll("\\", "/"),
+          ),
+        );
+        return {
+          id,
+          githubUrl,
+          projectScore,
+          resumeValueScore,
+          evidence: {
+            architectureScore:
+              algorithm.architectureScore ?? projectScore ?? null,
+            architectureLayers: algorithm.layers || [],
+            declaredSecurityFindings: algorithm.securityFindings || [],
+            deploymentFiles,
+            aiReviewAvailable: Boolean(architectureReview?.aiAnalysis),
+          },
+          updatedAt,
+        };
+      },
+    ),
     interviews: interviews.map(
       ({ id, role, status, finalScore, updatedAt }) => ({
         id,
@@ -343,6 +372,35 @@ export const buildCareerDNASnapshot = ({
       role,
       status,
       updatedAt,
+    })),
+    linkedIn: linkedIn.map(
+      ({ id, headline, recruiterVisibilityScore, updatedAt }) => ({
+        id,
+        headline,
+        recruiterVisibilityScore,
+        updatedAt,
+      }),
+    ),
+    roadmaps: roadmaps.map(({ id, role, progress, updatedAt, steps = [] }) => ({
+      id,
+      role,
+      progress,
+      updatedAt,
+      steps: steps.map(
+        ({
+          id: stepId,
+          title,
+          skills,
+          completed,
+          updatedAt: stepUpdatedAt,
+        }) => ({
+          id: stepId,
+          title,
+          skills,
+          completed,
+          updatedAt: stepUpdatedAt,
+        }),
+      ),
     })),
   };
   const profileHasData = Boolean(
@@ -425,6 +483,8 @@ export const getCareerDNA = async (client, userId) => {
     submissions,
     jobs,
     placements,
+    linkedIn,
+    roadmaps,
   ] = await Promise.all([
     client.careerProfile.findUnique({
       where: { userId },
@@ -463,7 +523,14 @@ export const getCareerDNA = async (client, userId) => {
     }),
     client.projectAnalysis.findMany({
       where: { userId },
-      select: { id: true, githubUrl: true, updatedAt: true },
+      select: {
+        id: true,
+        githubUrl: true,
+        projectScore: true,
+        resumeValueScore: true,
+        architectureReview: true,
+        updatedAt: true,
+      },
       orderBy: { updatedAt: "desc" },
       take: 20,
     }),
@@ -521,6 +588,39 @@ export const getCareerDNA = async (client, userId) => {
       orderBy: { updatedAt: "desc" },
       take: 20,
     }),
+    client.linkedInAnalysis.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        headline: true,
+        recruiterVisibilityScore: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 20,
+    }),
+    client.roadmap.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        role: true,
+        progress: true,
+        updatedAt: true,
+        steps: {
+          select: {
+            id: true,
+            title: true,
+            skills: true,
+            completed: true,
+            updatedAt: true,
+          },
+          orderBy: { order: "asc" },
+          take: 50,
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 20,
+    }),
   ]);
 
   return buildCareerDNASnapshot({
@@ -533,5 +633,7 @@ export const getCareerDNA = async (client, userId) => {
     submissions,
     jobs,
     placements,
+    linkedIn,
+    roadmaps,
   });
 };

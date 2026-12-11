@@ -45,7 +45,28 @@ export const errorHandler = (err, req, res, next) => {
 
   const requestId = req.id || randomUUID();
   res.setHeader("X-Request-Id", requestId);
-  if (!isProduction) console.error(err);
+  if (statusCode >= 500) {
+    const errorEvent = {
+      type: "unhandled_error",
+      requestId,
+      statusCode,
+      method: req.method,
+      path: req.originalUrl || req.path,
+      message: err.message,
+      timestamp: new Date().toISOString(),
+    };
+    console.error(JSON.stringify(errorEvent));
+    if (process.env.ERROR_WEBHOOK_URL && process.env.NODE_ENV !== "test") {
+      fetch(process.env.ERROR_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(errorEvent),
+        signal: AbortSignal.timeout(3000),
+      }).catch(() => {});
+    }
+  } else if (!isProduction) {
+    console.error(err);
+  }
 
   const code =
     err.name === "ZodError"

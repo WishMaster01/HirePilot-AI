@@ -13,6 +13,7 @@ import {
   rewriteResumeAI,
 } from "../../services/ai/resumeAI.service.js";
 import { callAIJson } from "../../services/ai/baseAI.service.js";
+import { uploadFileToStorage } from "../../services/storage.service.js";
 import { getPagination, paginatedResponse } from "../../shared/pagination.js";
 import { recordCareerSkillEvidence } from "../careerProfile/careerDNA.service.js";
 
@@ -279,6 +280,11 @@ export const createResume = asyncHandler(async (req, res) => {
     user: content.slice(0, 30000),
     schemaName: "resumeExtraction",
   });
+  const stored = await uploadFileToStorage({
+    filePath: req.file.path,
+    fileName: req.file.filename,
+    mimeType: req.file.mimetype,
+  });
   const resume = await prisma.$transaction(async (tx) => {
     const createdResume = await tx.resume.create({
       data: {
@@ -288,7 +294,7 @@ export const createResume = asyncHandler(async (req, res) => {
         fileName: req.file.filename,
         fileType: req.file.mimetype,
         fileSize: req.file.size,
-        fileUrl: req.file.filename,
+        fileUrl: stored.fileUrl,
       },
     });
     return createdResume;

@@ -1,7 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
-  FaArrowLeft,
   FaGithub,
   FaLinkedin,
   FaPlay,
@@ -9,6 +7,7 @@ import {
   FaVideo,
 } from "react-icons/fa";
 import { createContextualVideoInterview } from "../interviewApi";
+import AppShell from "../../../components/layout/AppShell";
 
 const defaultContext = {
   targetRole: "",
@@ -25,7 +24,6 @@ const defaultContext = {
 };
 
 function ContextualVideoInterview() {
-  const navigate = useNavigate();
   const [form, setForm] = useState(defaultContext);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -53,28 +51,19 @@ function ContextualVideoInterview() {
   };
 
   return (
-    <div className="page-shell min-h-screen px-4 py-8 sm:px-6">
-      <div className="wide-shell">
-        <div className="mb-6 flex items-start gap-4">
-          <button
-            onClick={() => navigate("/career")}
-            className="btn-secondary h-11 w-11 min-h-0 rounded-full p-0"
-          >
-            <FaArrowLeft className="text-slate-600" />
-          </button>
-          <div>
-            <p className="eyebrow mb-3">
-              <FaVideo /> Context-aware video mock
-            </p>
-            <h1 className="text-3xl font-black text-slate-950 sm:text-5xl">
-              AI Video Interview Assistant
-            </h1>
-            <p className="mt-3 max-w-3xl text-slate-500">
-              Generate interview questions from resume, LinkedIn, GitHub,
-              projects, tech stack, and target role evidence.
-            </p>
-          </div>
-        </div>
+    <AppShell>
+      <div className="mb-6">
+        <p className="eyebrow mb-3">
+          <FaVideo /> Context-aware video mock
+        </p>
+        <h1 className="font-display text-2xl font-extrabold text-[#0B2536] sm:text-4xl">
+          AI Video Interview Assistant
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm text-[#4B6475]">
+          Generate interview questions from resume, LinkedIn, GitHub,
+          projects, tech stack, and target role evidence.
+        </p>
+      </div>
 
         <div className="grid gap-5 xl:grid-cols-[0.95fr_1.05fr]">
           <section className="surface-card p-5 sm:p-6">
@@ -256,9 +245,8 @@ function ContextualVideoInterview() {
               </>
             )}
           </section>
-        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }
 

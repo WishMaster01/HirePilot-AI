@@ -1,30 +1,26 @@
-import React from "react";
+import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { motion } from "motion/react";
-import { BsCoin, BsClockHistory } from "react-icons/bs";
+import { BsChevronDown, BsCoin, BsClockHistory } from "react-icons/bs";
 import { HiOutlineLogout } from "react-icons/hi";
-import { FaUserAstronaut } from "react-icons/fa";
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { setUserData } from "../../redux/userSlice";
-import AuthModel from "../../features/auth/components/AuthModal";
 import api from "../../services/api";
+import BrandLogo from "./BrandLogo";
 
 const MotionDiv = motion.div;
 
 function Navbar() {
   const { userData } = useSelector((state) => state.user);
-  const [showCreditPopup, setShowCreditPopup] = useState(false);
+  const [showResources, setShowResources] = useState(false);
   const [showUserPopup, setShowUserPopup] = useState(false);
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const [showAuth, setShowAuth] = useState(false);
 
   const handleLogout = async () => {
     try {
       await api.post("/api/auth/logout");
       dispatch(setUserData(null));
-      setShowCreditPopup(false);
       setShowUserPopup(false);
       navigate("/");
     } catch (error) {
@@ -34,141 +30,164 @@ function Navbar() {
       );
     }
   };
+
+  const scrollToFeatures = () => {
+    const el = document.getElementById("features");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    } else {
+      navigate("/#features");
+    }
+  };
+
   return (
-    <div className="absolute inset-x-0 top-0 z-40 flex justify-center px-4 pt-4 sm:pt-6">
+    <header className="sticky top-0 z-40 w-full hp-topbar-brand shadow-lg shadow-cyan-950/15">
       <MotionDiv
-        initial={{ opacity: 0, y: -40 }}
+        initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="glass-panel w-full max-w-6xl rounded-2xl px-3 py-3 sm:px-5 sm:py-4 flex justify-between items-center relative"
+        className="mx-auto flex max-w-[88rem] items-center justify-between gap-4 px-4 py-3.5 sm:px-8"
       >
-        <button
-          onClick={() => navigate("/")}
-          className="flex items-center gap-3 rounded-full text-left focus-ring"
-          aria-label="HirePilot AI home"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-lg shadow-emerald-900/10 ring-1 ring-slate-200">
-            <img
-              src="/logo.png"
-              alt="HirePilot-AI logo"
-              className="h-8 w-8 rounded-lg object-contain"
-            />
-          </div>
-          <div className="hidden sm:block">
-            <h1 className="font-bold text-lg leading-none text-slate-950">
-              HirePilot-AI
-            </h1>
-            <p className="text-[11px] font-semibold text-emerald-700 mt-1">
-              Premium AI interview studio
-            </p>
-          </div>
-        </button>
+        <div className="flex items-center gap-8">
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            className="rounded-lg text-left focus-ring"
+            aria-label="HirePilot AI home"
+          >
+            <BrandLogo size={28} light />
+          </button>
 
-        <div className="flex items-center gap-3 sm:gap-4 relative">
-          <div className="hidden items-center gap-2 md:flex">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-6 md:flex"
+          >
             <button
-              onClick={() => navigate("/career")}
-              className="rounded-full px-4 py-2 text-sm font-bold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-800"
+              type="button"
+              onClick={scrollToFeatures}
+              className="text-sm font-semibold text-cyan-50/90 transition hover:text-white"
             >
-              Career Hub
+              Features
             </button>
             <button
+              type="button"
               onClick={() => navigate("/pricing")}
-              className="rounded-full px-4 py-2 text-sm font-bold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-800"
+              className="text-sm font-semibold text-cyan-50/90 transition hover:text-white"
             >
               Pricing
             </button>
-            <button
-              onClick={() => navigate("/admin")}
-              className="rounded-full px-4 py-2 text-sm font-bold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-800"
-            >
-              Admin
-            </button>
-          </div>
-          <div className="relative">
-            <button
-              onClick={() => {
-                if (!userData) {
-                  setShowAuth(true);
-                  return;
-                }
-                setShowCreditPopup(!showCreditPopup);
-                setShowUserPopup(false);
-              }}
-              className="flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 sm:px-4"
-              aria-expanded={showCreditPopup}
-              aria-label={`AI credits: ${userData?.credits || 0}`}
-            >
-              <BsCoin size={20} />
-              {userData?.credits || 0}
-            </button>
-
-            {showCreditPopup && (
-              <div className="surface-card absolute right-13 mt-3 w-64 p-5 z-50 sm:right-0">
-                <p className="text-sm font-medium text-slate-600 mb-4">
-                  Need more credits to continue practice sessions?
-                </p>
-                <button
-                  onClick={() => navigate("/pricing")}
-                  className="btn-primary w-full px-4 py-2 text-sm"
-                >
-                  Buy more credits
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="relative">
-            <button
-              onClick={() => {
-                if (!userData) {
-                  setShowAuth(true);
-                  return;
-                }
-                setShowUserPopup(!showUserPopup);
-                setShowCreditPopup(false);
-              }}
-              className="w-10 h-10 bg-slate-950 text-white rounded-full flex items-center justify-center font-bold shadow-lg shadow-slate-950/15 transition hover:bg-emerald-700"
-              aria-label={
-                userData ? `Account menu for ${userData.name}` : "Sign in"
-              }
-              aria-expanded={showUserPopup}
-            >
-              {userData ? (
-                userData?.name.slice(0, 1).toUpperCase()
-              ) : (
-                <FaUserAstronaut size={16} />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowResources((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-50/90 transition hover:text-white"
+              >
+                Resources <BsChevronDown size={11} />
+              </button>
+              {showResources && (
+                <div className="surface-card absolute left-0 mt-3 w-52 p-2 z-50">
+                  {[
+                    ["Career Hub", "/dashboard"],
+                    ["Resume AI", "/resume-ai"],
+                    ["Job Matching", "/job-matching"],
+                    ["Interview Prep", "/interview-preparation"],
+                    ["DSA Coach", "/dsa-coach"],
+                    ["Career Intelligence", "/career-intelligence"],
+                  ].map(([label, path]) => (
+                    <button
+                      key={path}
+                      type="button"
+                      onClick={() => {
+                        setShowResources(false);
+                        navigate(path);
+                      }}
+                      className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#0B2536] transition hover:bg-cyan-50 hover:text-[#0E8A98]"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               )}
-            </button>
+            </div>
+          </nav>
+        </div>
 
-            {showUserPopup && (
-              <div className="surface-card absolute right-0 mt-3 w-56 p-4 z-50">
-                <p className="text-sm text-slate-500">Signed in as</p>
-                <p className="text-md text-slate-950 font-bold mb-2 truncate">
-                  {userData?.name}
-                </p>
-
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          {userData ? (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate("/pricing")}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/20 transition hover:bg-white/25"
+              >
+                <BsCoin size={14} className="text-amber-300" />
+                {userData.credits || 0} Credits
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard")}
+                className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#043946] shadow-sm transition hover:bg-cyan-50 sm:text-sm"
+              >
+                Open Dashboard
+              </button>
+              <div className="relative">
                 <button
-                  onClick={() => navigate("/history")}
-                  className="w-full text-left text-sm py-2.5 hover:text-emerald-700 text-slate-600 flex items-center gap-2 rounded-md transition"
+                  type="button"
+                  onClick={() => setShowUserPopup((prev) => !prev)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#032C37] text-xs font-bold text-white ring-2 ring-cyan-300/40 transition hover:ring-cyan-200"
+                  aria-label={`Account menu for ${userData.name}`}
                 >
-                  <BsClockHistory size={15} /> Interview History
+                  {userData.name?.slice(0, 1).toUpperCase() || "U"}
                 </button>
-                <button
-                  onClick={handleLogout}
-                  className="w-full text-left text-sm py-2.5 flex items-center gap-2 text-red-500 rounded-md transition hover:text-red-600"
-                >
-                  <HiOutlineLogout size={16} />
-                  Logout
-                </button>
+                {showUserPopup && (
+                  <div className="surface-card absolute right-0 mt-3 w-52 p-3.5 z-50">
+                    <p className="text-xs text-[#5A7587]">Signed in as</p>
+                    <p className="truncate text-sm font-bold text-[#0B2536]">
+                      {userData.name}
+                    </p>
+                    <div className="my-2 border-t border-cyan-100" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUserPopup(false);
+                        navigate("/history");
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-semibold text-[#0B2536] hover:bg-cyan-50"
+                    >
+                      <BsClockHistory size={14} /> Interview History
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                    >
+                      <HiOutlineLogout size={15} /> Sign out
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate("/login")}
+                className="rounded-full bg-white/95 px-5 py-2 text-xs font-bold text-[#043946] shadow-sm transition hover:bg-white sm:text-sm"
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/register")}
+                className="rounded-full bg-[#032C37] px-5 py-2 text-xs font-bold text-white ring-1 ring-cyan-300/25 shadow-md transition hover:bg-[#05404F] sm:text-sm"
+              >
+                Get Started Free
+              </button>
+            </>
+          )}
         </div>
       </MotionDiv>
-
-      {showAuth && <AuthModel onClose={() => setShowAuth(false)} />}
-    </div>
+    </header>
   );
 }
 

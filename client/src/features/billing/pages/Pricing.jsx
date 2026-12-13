@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { FaArrowLeft, FaCheckCircle } from "react-icons/fa";
+import { FaCheckCircle } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "../../../redux/userSlice";
 import { createRazorpayOrder, verifyRazorpayPayment } from "../billingApi";
+import Navbar from "../../../components/layout/Navbar";
+import Footer from "../../../components/layout/Footer";
+import AppShell from "../../../components/layout/AppShell";
 
 const MotionDiv = motion.div;
 
@@ -30,7 +33,8 @@ const loadRazorpayCheckout = () =>
 
 function Pricing() {
   const navigate = useNavigate();
-  const [selectedPlan, setSelectedPlan] = useState("free");
+  const { userData } = useSelector((state) => state.user);
+  const [selectedPlan, setSelectedPlan] = useState("pro");
   const [loadingPlan, setLoadingPlan] = useState(null);
   const [checkoutError, setCheckoutError] = useState("");
   const dispatch = useDispatch();
@@ -126,7 +130,7 @@ function Pricing() {
         image: "/logo.png",
         order_id: order.orderId,
         theme: {
-          color: "#059669",
+          color: "#0e8a98",
         },
         handler: async (response) => {
           try {
@@ -168,82 +172,72 @@ function Pricing() {
     }
   };
 
-  return (
-    <div className="page-shell min-h-screen py-10 px-4 sm:px-6 lg:py-16">
-      <div className="max-w-6xl mx-auto mb-14 flex items-start gap-4">
-        <button
-          onClick={() => navigate("/")}
-          className="btn-secondary mt-2 h-11 w-11 min-h-0 rounded-full p-0"
-        >
-          <FaArrowLeft className="text-slate-600" />
-        </button>
-
-        <div className="text-center w-full">
-          <p className="eyebrow mx-auto mb-4">Credits and practice plans</p>
-          <h1 className="text-4xl font-black text-slate-950">
-            Choose your HirePilot-AI plan
-          </h1>
-          <p className="text-slate-500 mt-3 text-lg">
-            Flexible pricing to match your interview preparation goals.
-          </p>
-          {checkoutError && (
-            <div className="mx-auto mt-5 max-w-2xl rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
-              {checkoutError}
-            </div>
-          )}
-        </div>
+  const content = (
+    <>
+      <div className="mb-10 text-center">
+        <p className="eyebrow mx-auto mb-3">Credits &amp; Pro Plans</p>
+        <h1 className="font-display text-3xl font-extrabold text-[#0B2536] sm:text-4xl">
+          Choose your HirePilot AI plan
+        </h1>
+        <p className="mt-2.5 text-sm text-[#4B6475] sm:text-base">
+          Flexible pricing to match your interview preparation and career intelligence goals.
+        </p>
+        {checkoutError && (
+          <div className="mx-auto mt-5 max-w-2xl rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
+            {checkoutError}
+          </div>
+        )}
       </div>
 
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-8 max-w-7xl mx-auto">
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         {plans.map((plan) => {
           const isSelected = selectedPlan === plan.id;
 
           return (
             <MotionDiv
               key={plan.id}
-              whileHover={!plan.default && { scale: 1.03 }}
+              whileHover={!plan.default ? { y: -4 } : undefined}
               onClick={() => !plan.default && setSelectedPlan(plan.id)}
-              className={`relative rounded-2xl p-8 transition-all duration-300 border 
-                ${
-                  isSelected
-                    ? "border-emerald-500 shadow-2xl shadow-emerald-900/10 bg-white"
-                    : "border-slate-200 bg-white/90 shadow-lg shadow-slate-900/5"
-                }
-                ${plan.default ? "cursor-default" : "cursor-pointer"}
-              `}
+              className={`relative rounded-2xl p-6 transition-all duration-300 border ${
+                isSelected
+                  ? "border-[#0E8A98] shadow-xl shadow-cyan-900/10 bg-white ring-2 ring-cyan-200/70"
+                  : "border-[#CFEAF2] bg-white/90 shadow-md shadow-cyan-950/5"
+              } ${plan.default ? "cursor-default" : "cursor-pointer"}`}
             >
               {plan.badge && (
-                <div className="absolute top-6 right-6 bg-slate-950 text-white text-xs font-bold px-4 py-1 rounded-full shadow">
+                <div className="absolute top-5 right-5 rounded-full bg-[#043946] px-3 py-1 text-[11px] font-bold text-white shadow">
                   {plan.badge}
                 </div>
               )}
 
               {plan.default && (
-                <div className="absolute top-6 right-6 bg-slate-100 text-slate-700 text-xs font-bold px-3 py-1 rounded-full">
+                <div className="absolute top-5 right-5 rounded-full bg-cyan-50 px-3 py-1 text-[11px] font-bold text-[#0E8A98]">
                   Default
                 </div>
               )}
 
-              <h3 className="text-xl font-black text-slate-950">{plan.name}</h3>
+              <h3 className="font-display text-xl font-extrabold text-[#0B2536]">
+                {plan.name}
+              </h3>
 
               <div className="mt-4">
-                <span className="text-4xl font-black text-emerald-700">
+                <span className="font-display text-4xl font-extrabold text-[#0E8A98]">
                   {plan.price}
                 </span>
-                <p className="text-slate-500 mt-1 font-semibold">
+                <p className="mt-1 text-sm font-semibold text-[#5A7587]">
                   {plan.credits} Credits
                 </p>
               </div>
 
-              <p className="text-slate-500 mt-4 text-sm leading-relaxed">
+              <p className="mt-3 text-sm leading-relaxed text-[#4B6475]">
                 {plan.description}
               </p>
 
-              <div className="mt-6 space-y-3 text-left">
+              <div className="mt-5 space-y-2.5 text-left">
                 {plan.features.map((feature, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <FaCheckCircle className="text-emerald-500 text-sm" />
-                    <span className="text-slate-700 text-sm font-medium">
+                  <div key={i} className="flex items-center gap-2.5">
+                    <FaCheckCircle className="shrink-0 text-sm text-[#0E8A98]" />
+                    <span className="text-sm font-medium text-[#0B2536]">
                       {feature}
                     </span>
                   </div>
@@ -261,10 +255,10 @@ function Pricing() {
                       handlePayment(plan);
                     }
                   }}
-                  className={`w-full mt-8 py-3 rounded-xl font-semibold transition ${
+                  className={`mt-7 w-full rounded-full py-3 text-sm font-bold transition ${
                     isSelected
                       ? "btn-primary"
-                      : "bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"
+                      : "bg-cyan-50 text-[#074F60] hover:bg-cyan-100"
                   }`}
                 >
                   {loadingPlan === plan.id
@@ -280,6 +274,20 @@ function Pricing() {
           );
         })}
       </div>
+    </>
+  );
+
+  if (userData) {
+    return <AppShell>{content}</AppShell>;
+  }
+
+  return (
+    <div className="page-shell flex min-h-screen flex-col">
+      <Navbar />
+      <main id="main-content" tabIndex={-1} className="wide-shell flex-1 py-10 sm:py-14">
+        {content}
+      </main>
+      <Footer />
     </div>
   );
 }

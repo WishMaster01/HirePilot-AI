@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
 import VideoAnalysisPanel from "../features/videoAnalysis/VideoAnalysisPanel";
+import AppShell from "../components/layout/AppShell";
 
 const actions = {
   career: {
@@ -215,7 +216,7 @@ const isRequired = (workspace, key, resumeFile) => {
   return false;
 };
 
-export default function CareerWorkspace({ workspace = "career" }) {
+export default function CareerWorkspace({ workspace = "career", embedded = false }) {
   const config = actions[workspace] || actions.career;
   const [form, setForm] = useState(emptyForms[workspace] || {});
   const [result, setResult] = useState(null);
@@ -447,23 +448,18 @@ export default function CareerWorkspace({ workspace = "career" }) {
       setProgress("");
     }
   };
-  return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="page-shell min-h-screen px-4 py-8 sm:px-6"
-    >
-      <div className="wide-shell">
-        <header className="mb-7">
-          <p className="eyebrow mb-2">Evidence based career workspace</p>
-          <h1 className="text-3xl font-black text-slate-950 sm:text-4xl">
-            {config.title}
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">
-            Saved inputs and analysis come from your account. AI generated
-            guidance and algorithmic measurements are identified separately.
-          </p>
-        </header>
+  const inner = (
+    <div className="space-y-6">
+      <header className="mb-2">
+        <p className="eyebrow mb-2">Evidence based career workspace</p>
+        <h1 className="font-display text-2xl font-extrabold text-[#0B2536] sm:text-3xl">
+          {config.title}
+        </h1>
+        <p className="mt-1.5 max-w-3xl text-sm text-[#4B6475]">
+          Saved inputs and analysis come from your account. AI generated
+          guidance and algorithmic measurements are identified separately.
+        </p>
+      </header>
         {workspace === "career" && intelligenceLoading && (
           <section
             className="surface-card mb-6 animate-pulse p-5"
@@ -912,7 +908,8 @@ export default function CareerWorkspace({ workspace = "career" }) {
             )}
           </section>
         )}
-      </div>
-    </main>
+    </div>
   );
+
+  return embedded ? inner : <AppShell>{inner}</AppShell>;
 }

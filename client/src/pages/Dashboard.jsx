@@ -1,8 +1,9 @@
 import { useNavigate } from "react-router-dom";
-import { BsArrowRight, BsHouseDoor, BsMic, BsStars } from "react-icons/bs";
+import { BsArrowRight, BsMic, BsStars } from "react-icons/bs";
 import { suiteCatalog } from "../data/suiteCatalog";
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
+import AppShell from "../components/layout/AppShell";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -37,41 +38,33 @@ function Dashboard() {
         "Keep your career evidence current and continue practicing.";
 
   return (
-    <div className="page-shell min-h-screen">
-      <main id="main-content" tabIndex={-1} className="wide-shell py-6 sm:py-8">
-        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="eyebrow mb-3">Suite dashboard</p>
-            <h1 className="text-3xl font-black text-slate-950 sm:text-5xl">
-              HirePilot AI Career Platform
-            </h1>
-            <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-500 sm:text-base">
-              Choose a workspace to open its available career tools. Account,
-              usage, and analysis details are shown by the connected feature
-              pages.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
-            <button
-              onClick={() => navigate("/")}
-              className="btn-secondary w-fit px-5 py-3"
-            >
-              <BsHouseDoor /> Home
-            </button>
-            <button
-              onClick={() => navigate("/mock-interview")}
-              className="btn-primary w-fit px-5 py-3"
-            >
-              <BsMic /> Start AI Mock Interview
-            </button>
-            <button
-              onClick={() => navigate("/career-intelligence")}
-              className="btn-secondary w-fit px-5 py-3"
-            >
-              <BsStars /> Career Intelligence
-            </button>
-          </div>
+    <AppShell>
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="eyebrow mb-3">Career Co-Pilot Hub</p>
+          <h1 className="font-display text-2xl font-extrabold text-[#0B2536] sm:text-4xl">
+            HirePilot AI Career Platform
+          </h1>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#4B6475]">
+            Choose a workspace to open its available career tools. Account,
+            usage, and analysis details are shown by the connected feature pages.
+          </p>
         </div>
+        <div className="flex flex-wrap gap-3 lg:justify-end">
+          <button
+            onClick={() => navigate("/mock-interview")}
+            className="btn-primary w-fit px-5 py-2.5 text-sm"
+          >
+            <BsMic /> Start AI Mock Interview
+          </button>
+          <button
+            onClick={() => navigate("/career-intelligence")}
+            className="btn-secondary w-fit px-5 py-2.5 text-sm"
+          >
+            <BsStars className="text-[#0E8A98]" /> Career Intelligence
+          </button>
+        </div>
+      </div>
 
         <section className="surface-card mb-8 p-5 sm:p-6" aria-live="polite">
           {loading ? (
@@ -124,29 +117,29 @@ function Dashboard() {
                     View evidence
                   </button>
                 </div>
-                <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-                  <p className="text-xs font-black uppercase tracking-wide text-emerald-800">
+                <div className="mt-5 rounded-xl border border-cyan-200 bg-cyan-50/70 p-4">
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-[#074F60]">
                     Next best action
                   </p>
-                  <p className="mt-1 font-semibold text-emerald-950">
+                  <p className="mt-1 font-semibold text-[#0B2536]">
                     {nextAction}
                   </p>
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {Object.entries(career.dimensions).map(([name, metric]) => (
-                    <div key={name} className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                    <div key={name} className="surface-card-muted p-3.5">
+                      <p className="text-xs font-bold uppercase tracking-wide text-[#5A7587]">
                         {name.replace(/[A-Z]/g, " $&")}
                       </p>
-                      <p className="mt-1 text-xl font-black">
+                      <p className="mt-1 font-display text-xl font-extrabold text-[#0B2536]">
                         {metric.score === null
                           ? "Add evidence"
                           : `${metric.score}%`}
                       </p>
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-[#4B6475]">
                         {metric.nextAction}
                       </p>
-                      <p className="mt-1 text-[10px] font-bold text-slate-400">
+                      <p className="mt-1 text-[10px] font-bold text-[#6C8494]">
                         WHAT IS THIS? {metric.explanation}
                       </p>
                     </div>
@@ -226,33 +219,33 @@ function Dashboard() {
               <button
                 key={suite.key}
                 onClick={() => navigate(suite.path)}
-                className="group overflow-hidden rounded-lg border border-slate-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-xl hover:shadow-emerald-950/10"
+                className="surface-card lift-card group overflow-hidden text-left"
               >
-                <div className="h-1.5 bg-linear-to-r from-emerald-500 via-cyan-500 to-blue-500" />
+                <div className="h-1.5 bg-gradient-to-r from-[#043946] via-[#0E8A98] to-[#38BDF8]" />
                 <div className="p-5">
-                  <div className="mb-5 flex items-start justify-between gap-4">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-950 text-white shadow-md shadow-slate-950/15">
+                  <div className="mb-4 flex items-start justify-between gap-4">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#064D5D] to-[#14A3B5] text-white shadow-md shadow-cyan-900/15">
                       <Icon />
                     </div>
                   </div>
-                  <h2 className="text-lg font-black text-slate-950">
+                  <h2 className="font-display text-lg font-extrabold text-[#0B2536]">
                     {suite.title}
                   </h2>
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-3.5 flex flex-wrap gap-2">
                     {suite.features.slice(0, 3).map((feature) => (
                       <span
                         key={feature}
-                        className="rounded-md bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-100"
+                        className="rounded-lg bg-cyan-50/90 px-2.5 py-1 text-xs font-bold text-[#074F60] ring-1 ring-cyan-100"
                       >
                         {feature}
                       </span>
                     ))}
                   </div>
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                    <p className="text-sm font-black text-slate-700">
+                  <div className="mt-5 flex items-center justify-between border-t border-cyan-100 pt-4">
+                    <p className="text-sm font-bold text-[#0B2536]">
                       Open tools
                     </p>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-600 group-hover:text-white">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-50 text-[#0E8A98] transition group-hover:bg-[#0E8A98] group-hover:text-white">
                       <BsArrowRight />
                     </span>
                   </div>
@@ -261,8 +254,7 @@ function Dashboard() {
             );
           })}
         </section>
-      </main>
-    </div>
+    </AppShell>
   );
 }
 

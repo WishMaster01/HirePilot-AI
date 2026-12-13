@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { ServerUrl } from "../../../constants/api";
 import Step3Report from "../components/Step3Report";
-import { FaArrowLeft } from "react-icons/fa";
+import AppShell from "../../../components/layout/AppShell";
 function InterviewReport() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -43,42 +43,50 @@ function InterviewReport() {
 
   if (error) {
     return (
-      <div className="page-shell min-h-screen flex items-center justify-center px-4">
-        <div className="surface-card w-full max-w-md p-8 text-center">
-          <img
-            src="/logo.png"
-            alt="HirePilot-AI logo"
-            className="mx-auto mb-5 h-14 w-14 rounded-xl object-contain"
-          />
-          <h1 className="text-xl font-black text-slate-950">
-            Report unavailable
-          </h1>
-          <p className="mt-3 text-slate-500 text-sm font-semibold">{error}</p>
-          <button
-            onClick={() => navigate("/history")}
-            className="btn-primary mx-auto mt-6 px-5 py-3"
-          >
-            <FaArrowLeft /> Back to history
-          </button>
+      <AppShell>
+        <div className="flex min-h-[60vh] items-center justify-center px-4">
+          <div className="surface-card w-full max-w-md p-8 text-center">
+            <img
+              src="/logo.png"
+              alt="HirePilot-AI logo"
+              className="mx-auto mb-5 h-14 w-14 rounded-xl object-contain"
+            />
+            <h1 className="font-display text-xl font-extrabold text-[#0B2536]">
+              Report unavailable
+            </h1>
+            <p className="mt-3 text-sm font-semibold text-[#5A7587]">{error}</p>
+            <button
+              onClick={() => navigate("/history")}
+              className="btn-primary mx-auto mt-6 px-5 py-3 text-sm"
+            >
+              Back to Library
+            </button>
+          </div>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
   if (!report) {
     return (
-      <div className="page-shell min-h-screen flex items-center justify-center px-4">
-        <div className="surface-card w-full max-w-md p-8 text-center">
-          <div className="skeleton mx-auto mb-5 h-14 w-14 rounded-full"></div>
-          <p className="text-slate-500 text-lg font-semibold">
-            Loading report...
-          </p>
+      <AppShell>
+        <div className="flex min-h-[60vh] items-center justify-center px-4">
+          <div className="surface-card w-full max-w-md p-8 text-center">
+            <div className="skeleton mx-auto mb-5 h-14 w-14 rounded-full" />
+            <p className="text-lg font-semibold text-[#5A7587]">
+              Loading report...
+            </p>
+          </div>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
-  return <Step3Report report={report} />;
+  return (
+    <AppShell>
+      <Step3Report report={report} />
+    </AppShell>
+  );
 }
 
 export default InterviewReport;

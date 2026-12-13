@@ -85,8 +85,8 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/auth" element={<Auth />} />
-        <Route path="/login" element={<Auth />} />
-        <Route path="/register" element={<Auth />} />
+        <Route path="/login" element={<Auth initialMode="login" />} />
+        <Route path="/register" element={<Auth initialMode="signup" />} />
         <Route
           path="/dashboard"
           element={

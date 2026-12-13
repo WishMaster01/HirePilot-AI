@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import api from "../../../services/api";
-import { FaArrowLeft } from "react-icons/fa";
+import AppShell from "../../../components/layout/AppShell";
 
 function InterviewHistory() {
   const [interviews, setInterviews] = useState([]);
@@ -10,7 +10,6 @@ function InterviewHistory() {
   const [pagination, setPagination] = useState(null);
   const pageRef = useRef(1);
   const [error, setError] = useState("");
-  const navigate = useNavigate();
 
   const getReportId = (item) =>
     item?.id || item?._id || item?.interviewId || item?.reportId;
@@ -48,17 +47,9 @@ function InterviewHistory() {
   }, [getMyInterviews]);
 
   return (
-    <div className="page-shell min-h-screen py-10 px-4 sm:px-6">
+    <AppShell>
       <div className="mx-auto w-full max-w-5xl">
-        <div className="mb-10 flex w-full flex-wrap items-start gap-4">
-          <button
-            type="button"
-            aria-label="Back to home"
-            onClick={() => navigate("/")}
-            className="btn-secondary mt-1 h-11 w-11 min-h-0 rounded-full p-0"
-          >
-            <FaArrowLeft className="text-slate-600" />
-          </button>
+        <div className="mb-8 flex w-full flex-wrap items-start gap-4">
 
           <div>
             <p className="eyebrow mb-3">Practice history</p>
@@ -178,7 +169,7 @@ function InterviewHistory() {
           </div>
         )}
       </div>
-    </div>
+    </AppShell>
   );
 }
 

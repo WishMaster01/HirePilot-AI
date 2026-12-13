@@ -25,6 +25,7 @@ import {
 import { setUserData } from "../redux/userSlice";
 import api from "../services/api";
 import AdminUserDirectory from "./components/AdminUserDirectory";
+import AppShell from "../components/layout/AppShell";
 
 const getErrorText = (error) =>
   error?.error?.message || error?.message || "Admin API request failed";
@@ -212,30 +213,32 @@ function AdminDashboard() {
   if (!isAuthed) return null;
   if (!selectedUser)
     return (
-      <AdminUserDirectory
-        users={users}
-        filteredUsers={filteredUsers}
-        query={query}
-        setQuery={setQuery}
-        apiError={apiError}
-        apiSyncedAt={apiSyncedAt}
-        isApiLoading={isApiLoading}
-        usersTotal={userPagination?.total ?? users.length}
-        usersHasMore={Boolean(userPagination?.hasMore)}
-        loadingMoreUsers={loadingMoreUsers}
-        onLoadMoreUsers={loadMoreUsers}
-        onBack={() => navigate("/")}
-        onLogout={handleLogout}
-        onSelectUser={setSelectedUserId}
-        formatDateTime={(value) =>
-          value ? new Date(value).toLocaleString() : "Not available"
-        }
-      />
+      <AppShell>
+        <AdminUserDirectory
+          users={users}
+          filteredUsers={filteredUsers}
+          query={query}
+          setQuery={setQuery}
+          apiError={apiError}
+          apiSyncedAt={apiSyncedAt}
+          isApiLoading={isApiLoading}
+          usersTotal={userPagination?.total ?? users.length}
+          usersHasMore={Boolean(userPagination?.hasMore)}
+          loadingMoreUsers={loadingMoreUsers}
+          onLoadMoreUsers={loadMoreUsers}
+          onBack={() => navigate("/")}
+          onLogout={handleLogout}
+          onSelectUser={setSelectedUserId}
+          formatDateTime={(value) =>
+            value ? new Date(value).toLocaleString() : "Not available"
+          }
+        />
+      </AppShell>
     );
 
   return (
-    <div className="page-shell min-h-screen px-4 py-8 sm:px-6">
-      <div className="wide-shell">
+    <AppShell>
+      <div>
         <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-4">
             <button
@@ -452,7 +455,7 @@ function AdminDashboard() {
           )}
         </section>
       </div>
-    </div>
+    </AppShell>
   );
 }
 

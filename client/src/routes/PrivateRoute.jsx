@@ -1,11 +1,21 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
 import { useSelector } from "react-redux";
+import CoPilotLoader from "../components/common/CoPilotLoader";
 
 function PrivateRoute({ children }) {
   const { userData, authReady } = useSelector((state) => state.user);
-  if (!authReady) return <main className="page-shell min-h-screen p-6" aria-live="polite" aria-busy="true"><div className="wide-shell animate-pulse" role="status"><span className="sr-only">Checking your account</span><div className="h-8 w-1/3 rounded bg-slate-200"/><div className="mt-5 h-40 rounded bg-slate-100"/></div></main>;
-  return userData ? children : <Navigate to="/auth" replace />;
+  if (!authReady) {
+    return (
+      <CoPilotLoader
+        variant="fullscreen"
+        context="auth"
+        title="Verifying Your Co-Pilot Session"
+        subtitle="Checking your account status, credits, and saved career workspace..."
+      />
+    );
+  }
+  return userData ? children : <Navigate to="/login" replace />;
 }
 
 export default PrivateRoute;

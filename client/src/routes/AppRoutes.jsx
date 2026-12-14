@@ -40,27 +40,10 @@ const InterviewPreparation = lazy(
 );
 import PrivateRoute from "./PrivateRoute";
 import AdminRoute from "./AdminRoute";
+import CoPilotLoader from "../components/common/CoPilotLoader";
 
 function RouteLoading() {
-  return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="page-shell min-h-screen p-6"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <div className="wide-shell animate-pulse space-y-4" role="status">
-        <span className="sr-only">Loading page</span>
-        <div className="h-8 w-1/3 rounded bg-slate-200" />
-        <div className="h-32 rounded-lg bg-slate-100" />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="h-36 rounded-lg bg-slate-100" />
-          <div className="h-36 rounded-lg bg-slate-100" />
-        </div>
-      </div>
-    </main>
-  );
+  return <CoPilotLoader variant="fullscreen" />;
 }
 
 function MainLandmarkTarget() {

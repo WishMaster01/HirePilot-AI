@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../../services/api";
 import AppShell from "../../../components/layout/AppShell";
+import CoPilotLoader from "../../../components/common/CoPilotLoader";
 
 function InterviewHistory() {
   const [interviews, setInterviews] = useState([]);
@@ -64,15 +65,7 @@ function InterviewHistory() {
         </div>
 
         {loading ? (
-          <div
-            className="surface-card animate-pulse p-8"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="sr-only">Loading interview history</span>
-            <div className="h-6 w-1/3 rounded bg-slate-200" />
-            <div className="mt-4 h-20 rounded bg-slate-100" />
-          </div>
+          <CoPilotLoader context="history" />
         ) : error ? (
           <div className="surface-card p-8" role="alert">
             <h2 className="text-lg font-bold">History unavailable</h2>

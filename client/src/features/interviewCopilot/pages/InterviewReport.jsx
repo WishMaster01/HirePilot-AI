@@ -4,6 +4,7 @@ import axios from "axios";
 import { ServerUrl } from "../../../constants/api";
 import Step3Report from "../components/Step3Report";
 import AppShell from "../../../components/layout/AppShell";
+import CoPilotLoader from "../../../components/common/CoPilotLoader";
 function InterviewReport() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -70,13 +71,12 @@ function InterviewReport() {
   if (!report) {
     return (
       <AppShell>
-        <div className="flex min-h-[60vh] items-center justify-center px-4">
-          <div className="surface-card w-full max-w-md p-8 text-center">
-            <div className="skeleton mx-auto mb-5 h-14 w-14 rounded-full" />
-            <p className="text-lg font-semibold text-[#5A7587]">
-              Loading report...
-            </p>
-          </div>
+        <div className="mx-auto max-w-2xl py-10">
+          <CoPilotLoader
+            context="history"
+            title="Generating Your Interview Scorecard"
+            subtitle="Loading question-by-question feedback, confidence signals, and PDF report..."
+          />
         </div>
       </AppShell>
     );

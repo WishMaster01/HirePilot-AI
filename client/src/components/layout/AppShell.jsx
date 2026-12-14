@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { motion } from "motion/react";
 import {
   BsGrid1X2Fill,
   BsStars,
@@ -26,6 +27,8 @@ import {
 import BrandLogo from "./BrandLogo";
 import api from "../../services/api";
 import { setUserData } from "../../redux/userSlice";
+
+const MotionDiv = motion.div;
 
 const NAV_ITEMS = [
   { label: "Dashboard", path: "/dashboard", match: ["/dashboard", "/career"], icon: BsGrid1X2Fill },
@@ -350,9 +353,15 @@ function AppShell({ children, title, subtitle }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 px-4 py-6 sm:px-7 sm:py-7"
+          className="flex-1 px-3 py-5 sm:px-7 sm:py-7"
         >
-          <div className="mx-auto max-w-[84rem]">
+          <MotionDiv
+            key={location.pathname}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="mx-auto max-w-[84rem]"
+          >
             {(title || subtitle) && (
               <div className="mb-6">
                 {title && (
@@ -368,7 +377,7 @@ function AppShell({ children, title, subtitle }) {
               </div>
             )}
             {children}
-          </div>
+          </MotionDiv>
         </main>
       </div>
     </div>

@@ -133,15 +133,19 @@ function Home() {
 
       <main id="main-content" tabIndex={-1} className="flex-1">
         {/* Hero Section */}
-        <section className="relative overflow-hidden pt-10 pb-12 sm:pt-14 sm:pb-16 lg:pt-16 lg:pb-20">
-          {/* Subtle decorative cyan wave accents matching reference */}
+        <section className="relative overflow-hidden pt-8 pb-12 sm:pt-14 sm:pb-16 lg:pt-16 lg:pb-20">
+          {/* Animated aurora gradient background */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 right-0 h-[34rem] w-[34rem] rounded-full bg-cyan-300/20 blur-3xl"
+            className="hp-aurora-bg pointer-events-none absolute inset-0"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-10 h-72 w-72 rounded-full bg-teal-300/15 blur-3xl"
+            className="pointer-events-none absolute -top-24 right-0 h-[34rem] w-[34rem] rounded-full bg-cyan-300/25 blur-3xl animate-pulse"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-10 h-72 w-72 rounded-full bg-teal-300/20 blur-3xl"
           />
 
           <div className="wide-shell relative">
@@ -220,22 +224,37 @@ function Home() {
 
                 {/* Floating Feature Pills */}
                 <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:mt-0 lg:block">
-                  {FLOATING_PILLS.map((pill) => {
+                  {FLOATING_PILLS.map((pill, idx) => {
                     const Icon = pill.icon;
                     return (
-                      <button
+                      <MotionDiv
                         key={pill.label}
-                        type="button"
-                        onClick={() => handleJourney(pill.path)}
-                        className={`glass-panel lift-card flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-bold text-[#0B2536] lg:absolute ${pill.pos}`}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: [0, -5, 0] }}
+                        transition={{
+                          opacity: { duration: 0.4, delay: 0.15 + idx * 0.06 },
+                          y: {
+                            duration: 3.4 + (idx % 3) * 0.6,
+                            repeat: Infinity,
+                            ease: "easeInOut",
+                            delay: idx * 0.25,
+                          },
+                        }}
+                        className={`lg:absolute ${pill.pos}`}
                       >
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${pill.color}`}
+                        <button
+                          type="button"
+                          onClick={() => handleJourney(pill.path)}
+                          className="glass-panel lift-card flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-bold text-[#0B2536]"
                         >
-                          <Icon size={14} />
-                        </span>
-                        <span>{pill.label}</span>
-                      </button>
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${pill.color}`}
+                          >
+                            <Icon size={14} />
+                          </span>
+                          <span className="truncate">{pill.label}</span>
+                        </button>
+                      </MotionDiv>
                     );
                   })}
                 </div>

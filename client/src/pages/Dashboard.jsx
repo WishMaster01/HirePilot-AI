@@ -4,6 +4,7 @@ import { suiteCatalog } from "../data/suiteCatalog";
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 import AppShell from "../components/layout/AppShell";
+import CoPilotLoader from "../components/common/CoPilotLoader";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -66,18 +67,13 @@ function Dashboard() {
         </div>
       </div>
 
-        <section className="surface-card mb-8 p-5 sm:p-6" aria-live="polite">
+        <section className={loading ? "mb-8" : "surface-card mb-8 p-5 sm:p-6"} aria-live="polite">
           {loading ? (
-            <div className="animate-pulse space-y-3" role="status">
-              <span className="sr-only">Loading career progress</span>
-              <div className="h-7 w-1/3 rounded bg-slate-200" />
-              <div className="h-16 rounded bg-slate-100" />
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {[1, 2, 3, 4].map((item) => (
-                  <div key={item} className="h-24 rounded bg-slate-100" />
-                ))}
-              </div>
-            </div>
+            <CoPilotLoader
+              context="career"
+              title="Computing Your Career Readiness"
+              subtitle="Analyzing saved resume versions, interview scores, and DSA progress..."
+            />
           ) : error ? (
             <div role="alert">
               <h2 className="text-xl font-black">

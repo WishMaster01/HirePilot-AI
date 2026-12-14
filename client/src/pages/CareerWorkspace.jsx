@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import api from "../services/api";
 import VideoAnalysisPanel from "../features/videoAnalysis/VideoAnalysisPanel";
 import AppShell from "../components/layout/AppShell";
+import CoPilotLoader from "../components/common/CoPilotLoader";
 
 const actions = {
   career: {
@@ -461,15 +462,9 @@ export default function CareerWorkspace({ workspace = "career", embedded = false
         </p>
       </header>
         {workspace === "career" && intelligenceLoading && (
-          <section
-            className="surface-card mb-6 animate-pulse p-5"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="sr-only">Loading career evidence</span>
-            <div className="h-6 w-1/3 rounded bg-slate-200" />
-            <div className="mt-4 h-32 rounded bg-slate-100" />
-          </section>
+          <div className="mb-6">
+            <CoPilotLoader context="career" />
+          </div>
         )}
         {workspace === "career" && intelligenceError && (
           <section className="surface-card mb-6 p-5" role="alert">
@@ -510,15 +505,9 @@ export default function CareerWorkspace({ workspace = "career", embedded = false
           </>
         )}
         {workspace === "dsa" && intelligenceLoading && (
-          <section
-            className="surface-card mb-6 animate-pulse p-5"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="sr-only">Loading practice history</span>
-            <div className="h-6 w-1/3 rounded bg-slate-200" />
-            <div className="mt-4 h-24 rounded bg-slate-100" />
-          </section>
+          <div className="mb-6">
+            <CoPilotLoader context="dsa" />
+          </div>
         )}
         {workspace === "dsa" && intelligenceError && (
           <section className="surface-card mb-6 p-5" role="alert">
@@ -533,14 +522,9 @@ export default function CareerWorkspace({ workspace = "career", embedded = false
           </section>
         )}
         {workspace === "placement" && intelligenceLoading && (
-          <section
-            className="surface-card mb-6 animate-pulse p-5"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="sr-only">Loading application metrics</span>
-            <div className="h-24 rounded bg-slate-100" />
-          </section>
+          <div className="mb-6">
+            <CoPilotLoader context="placement" />
+          </div>
         )}
         {workspace === "placement" && intelligenceError && (
           <section className="surface-card mb-6 p-5" role="alert">
@@ -730,6 +714,14 @@ export default function CareerWorkspace({ workspace = "career", embedded = false
             </nav>
           </aside>
         </div>
+        {loading && (
+          <div className="mt-6">
+            <CoPilotLoader
+              context={workspace === "jobs" ? "jobs" : workspace}
+              showSkeletonGrid={false}
+            />
+          </div>
+        )}
         {result && (
           <section className="surface-card mt-6 p-5 sm:p-7" aria-live="polite">
             <h2 className="mb-4 text-xl font-black">Analysis result</h2>
@@ -739,15 +731,14 @@ export default function CareerWorkspace({ workspace = "career", embedded = false
         {workspace === "interview" && <VideoAnalysisPanel />}
         {workspace === "interview" && <VideoAnalysisPanel />}
         {historyLoading && historyEndpoints[workspace] && (
-          <section
-            className="surface-card mt-6 p-5"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="animate-pulse text-sm text-slate-500">
-              Loading saved historyâ€¦
-            </span>
-          </section>
+          <div className="mt-6">
+            <CoPilotLoader
+              variant="inline"
+              context={workspace === "jobs" ? "jobs" : workspace}
+              title={`Loading ${config.title} History`}
+              subtitle="Fetching your previously saved analyses and milestones..."
+            />
+          </div>
         )}
         {historyError && (
           <section className="surface-card mt-6 p-5" role="alert">
